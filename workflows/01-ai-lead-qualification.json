@@ -1,0 +1,528 @@
+{
+  "name": "01 - AI Lead Qualification Engine",
+  "active": false,
+  "nodes": [
+      {
+        "parameters": {
+          "formTitle": "Project Inquiry Form",
+          "formFields": {
+            "values": [
+              {
+                "fieldLabel": "Full Name",
+                "requiredField": true
+              },
+              {
+                "fieldLabel": "Work Email",
+                "fieldType": "email",
+                "requiredField": true
+              },
+              {
+                "fieldLabel": "Company Website",
+                "requiredField": true
+              },
+              {
+                "fieldLabel": "Estimated Budget (USD)",
+                "fieldType": "number",
+                "requiredField": true
+              },
+              {
+                "fieldLabel": "What do you need help with?",
+                "fieldType": "textarea",
+                "requiredField": true
+              }
+            ]
+          },
+          "responseMode": "=onReceived",
+          "options": {}
+        },
+        "type": "n8n-nodes-base.formTrigger",
+        "typeVersion": 2.7,
+        "position": [
+          0,
+          0
+        ],
+        "id": "04864c76-9943-410a-a46b-1f0cbca1089d",
+        "name": "On form submission",
+        "webhookId": "2f4bbdd2-1ca9-4540-afba-44b3448d04e9"
+      },
+      {
+        "parameters": {
+          "url": "={{ $json['Company Website'] }}",
+          "options": {}
+        },
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.5,
+        "position": [
+          224,
+          0
+        ],
+        "id": "8533293f-2797-482f-b764-4fe37109f25e",
+        "name": "HTTP Request",
+        "retryOnFail": true,
+        "maxTries": 2,
+        "onError": "continueRegularOutput"
+      },
+      {
+        "parameters": {
+          "jsCode": "const form = $('On form submission').item.json;\nconst rawHtml =\n  typeof $input.item.json.data === 'string' ? $input.item.json.data : '';\n\nconst cleanText = rawHtml\n  .replace(/<script[\\s\\S]*?<\\/script>/gi, ' ')\n  .replace(/<style[\\s\\S]*?<\\/style>/gi, ' ')\n  .replace(/<[^>]+>/g, ' ')\n  .replace(/\\s+/g, ' ')\n  .trim()\n  .slice(0, 3000);\n\nreturn {\n  json: {\n    fullName: form['Full Name'] ?? '',\n    email: String(form['Work Email'] ?? '').toLowerCase().trim(),\n    website: form['Company Website'] ?? '',\n    budgetUsd: Number(form['Estimated Budget (USD)'] ?? 0),\n    inquiry: form['What do you need help with?'] ?? '',\n    websiteSummaryText: cleanText || 'Website could not be fetched.',\n    enrichmentSucceeded: cleanText.length > 50,\n  },\n};"
+        },
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          448,
+          0
+        ],
+        "id": "23454a85-5ab8-498c-9d60-cd3debb673aa",
+        "name": "Code in JavaScript"
+      },
+      {
+        "parameters": {
+          "promptType": "define",
+          "text": "=Evaluate this inbound B2B lead and draft a short personalized follow-up email.\n\nLead Name: {{ $json.fullName }}\nEmail: {{ $json.email }}\nWebsite: {{ $json.website }}\nBudget (USD): ${{ $json.budgetUsd }}\nInquiry: {{ $json.inquiry }}\n\nScraped Website Context:\n{{ $json.websiteSummaryText }}\n\nScoring Rubric:\n- 8 to 10 (tier: \"hot\"): Clear B2B automation need, real inquiry, budget >= $1,500\n- 5 to 7 (tier: \"warm\"): Real business need, budget $300-$1,499 or needs discovery\n- 1 to 4 (tier: \"low\"): Spam, gibberish inquiry, personal test, or budget < $300",
+          "hasOutputParser": true,
+          "messages": {
+            "messageValues": []
+          },
+          "batching": {}
+        },
+        "type": "@n8n/n8n-nodes-langchain.chainLlm",
+        "typeVersion": 1.9,
+        "position": [
+          672,
+          0
+        ],
+        "id": "2d8b46d4-4822-4d1c-a0d3-040c1f578546",
+        "name": "Basic LLM Chain"
+      },
+      {
+        "parameters": {
+          "modelName": "models/gemini-3.5-flash-lite",
+          "options": {}
+        },
+        "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+        "typeVersion": 1.2,
+        "position": [
+          560,
+          208
+        ],
+        "id": "059d702a-eb73-4e6a-b2c0-ace0ed52ec6a",
+        "name": "Google Gemini Chat Model",
+        "credentials": {
+          "googlePalmApi": {
+            "id": "rJH2gBzbHGoIMZQu",
+            "name": "Google Gemini(PaLM) Api account"
+          }
+        }
+      },
+      {
+        "parameters": {
+          "jsonSchemaExample": "{\n  \"score\": 8,\n  \"tier\": \"hot\",\n  \"companySummary\": \"B2B energy and engineering company with multiple internal operations departments.\",\n  \"painPoints\": [\"Manual lead follow-up\", \"Disconnected CRM workflows\"],\n  \"reasoning\": \"Budget meets threshold and inquiry describes a clear automation need.\",\n  \"emailSubject\": \"Quick idea for automating your ops workflow\",\n  \"emailBody\": \"Hi Jerald,\\n\\nThanks for reaching out...\"\n}"
+        },
+        "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+        "typeVersion": 1.3,
+        "position": [
+          800,
+          208
+        ],
+        "id": "8613219f-1369-4f95-860e-6adc815990ec",
+        "name": "Structured Output Parser"
+      },
+      {
+        "parameters": {
+          "rules": {
+            "values": [
+              {
+                "conditions": {
+                  "options": {
+                    "caseSensitive": true,
+                    "leftValue": "",
+                    "typeValidation": "strict",
+                    "version": 4
+                  },
+                  "conditions": [
+                    {
+                      "leftValue": "={{ $json.output.tier }}",
+                      "rightValue": "hot",
+                      "operator": {
+                        "type": "string",
+                        "operation": "equals"
+                      },
+                      "id": "da53bbaf-ec5b-47e1-bb46-e587eeb3c9e4"
+                    }
+                  ],
+                  "combinator": "and"
+                },
+                "renameOutput": true,
+                "outputKey": "Hot Lead"
+              },
+              {
+                "conditions": {
+                  "options": {
+                    "caseSensitive": true,
+                    "leftValue": "",
+                    "typeValidation": "strict",
+                    "version": 4
+                  },
+                  "conditions": [
+                    {
+                      "id": "4590fe6b-f016-430f-a5e3-6469452eaac0",
+                      "leftValue": "={{ $json.output.tier }}",
+                      "rightValue": "warm",
+                      "operator": {
+                        "type": "string",
+                        "operation": "equals",
+                        "name": "filter.operator.equals"
+                      }
+                    }
+                  ],
+                  "combinator": "and"
+                },
+                "renameOutput": true,
+                "outputKey": "Warm Lead"
+              },
+              {
+                "conditions": {
+                  "options": {
+                    "caseSensitive": true,
+                    "leftValue": "",
+                    "typeValidation": "strict",
+                    "version": 4
+                  },
+                  "conditions": [
+                    {
+                      "id": "9d589f09-0f4f-4bcc-a140-fa841e413e24",
+                      "leftValue": "={{ $json.output.tier }}",
+                      "rightValue": "low",
+                      "operator": {
+                        "type": "string",
+                        "operation": "equals",
+                        "name": "filter.operator.equals"
+                      }
+                    }
+                  ],
+                  "combinator": "and"
+                },
+                "renameOutput": true,
+                "outputKey": "Low / Spam"
+              }
+            ]
+          },
+          "options": {}
+        },
+        "type": "n8n-nodes-base.switch",
+        "typeVersion": 3.5,
+        "position": [
+          1024,
+          0
+        ],
+        "id": "e5cd6ac4-e851-40a5-8ee7-cd8fd013cafc",
+        "name": "Switch"
+      },
+      {
+        "parameters": {
+          "operation": "executeQuery",
+          "query": "INSERT INTO n8n_leads (\n  email, full_name, website, budget_usd, inquiry,\n  score, tier, company_summary, email_subject, email_body, updated_at\n)\nVALUES (\n  '{{ $('Code in JavaScript').item.json.email.replaceAll(\"'\", \"''\") }}',\n  '{{ $('Code in JavaScript').item.json.fullName.replaceAll(\"'\", \"''\") }}',\n  '{{ $('Code in JavaScript').item.json.website.replaceAll(\"'\", \"''\") }}',\n  {{ $('Code in JavaScript').item.json.budgetUsd }},\n  '{{ $('Code in JavaScript').item.json.inquiry.replaceAll(\"'\", \"''\") }}',\n  {{ $json.output.score }},\n  '{{ $json.output.tier }}',\n  '{{ $json.output.companySummary.replaceAll(\"'\", \"''\") }}',\n  '{{ $json.output.emailSubject.replaceAll(\"'\", \"''\") }}',\n  '{{ $json.output.emailBody.replaceAll(\"'\", \"''\") }}',\n  NOW()\n)\nON CONFLICT (email) DO UPDATE SET\n  budget_usd = EXCLUDED.budget_usd,\n  inquiry = EXCLUDED.inquiry,\n  score = EXCLUDED.score,\n  tier = EXCLUDED.tier,\n  company_summary = EXCLUDED.company_summary,\n  email_subject = EXCLUDED.email_subject,\n  email_body = EXCLUDED.email_body,\n  updated_at = NOW()\nRETURNING email, score, tier, updated_at;",
+          "options": {}
+        },
+        "type": "n8n-nodes-base.postgres",
+        "typeVersion": 2.9,
+        "position": [
+          1104,
+          224
+        ],
+        "id": "a794bbeb-ac54-4200-96d1-66df448bb12f",
+        "name": "Execute a SQL query",
+        "credentials": {
+          "postgres": {
+            "id": "6DVyGu27DoC8D0Zo",
+            "name": "Postgres account"
+          }
+        }
+      },
+      {
+        "parameters": {
+          "operation": "appendOrUpdate",
+          "documentId": {
+            "__rl": true,
+            "value": "YOUR_GOOGLE_SHEET_URL",
+            "mode": "url"
+          },
+          "sheetName": {
+            "__rl": true,
+            "value": "Sheet1",
+            "mode": "name"
+          },
+          "columns": {
+            "mappingMode": "defineBelow",
+            "value": {
+              "Email": "={{ $('Code in JavaScript').item.json.email }}",
+              "Full Name": "={{ $('Code in JavaScript').item.json.fullName }}",
+              "Website": "={{ $('Code in JavaScript').item.json.website }}",
+              "Budget": "={{ $('Code in JavaScript').item.json.budgetUsd }}",
+              "Score": "={{ $('Basic LLM Chain').item.json.output.score }}",
+              "Tier": "={{ $('Basic LLM Chain').item.json.output.tier }}",
+              "Company Summary": "={{ $('Basic LLM Chain').item.json.output.companySummary }}",
+              "Draft Subject": "={{ $('Basic LLM Chain').item.json.output.emailSubject }}",
+              "Status": "Draft Ready"
+            },
+            "matchingColumns": [
+              "Email"
+            ],
+            "schema": [
+              {
+                "id": "Email",
+                "displayName": "Email",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true,
+                "removed": false
+              },
+              {
+                "id": "Full Name",
+                "displayName": "Full Name",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true,
+                "removed": false
+              },
+              {
+                "id": "Website",
+                "displayName": "Website",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true,
+                "removed": false
+              },
+              {
+                "id": "Budget",
+                "displayName": "Budget",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true,
+                "removed": false
+              },
+              {
+                "id": "Score",
+                "displayName": "Score",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true,
+                "removed": false
+              },
+              {
+                "id": "Tier",
+                "displayName": "Tier",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true,
+                "removed": false
+              },
+              {
+                "id": "Company",
+                "displayName": "Company",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true,
+                "removed": false
+              },
+              {
+                "id": "Summary",
+                "displayName": "Summary",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true,
+                "removed": false
+              },
+              {
+                "id": "Draft Subject",
+                "displayName": "Draft Subject",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true,
+                "removed": false
+              },
+              {
+                "id": "Status",
+                "displayName": "Status",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true,
+                "removed": false
+              }
+            ],
+            "attemptToConvertTypes": false,
+            "convertFieldsToString": false
+          },
+          "options": {}
+        },
+        "type": "n8n-nodes-base.googleSheets",
+        "typeVersion": 4.7,
+        "position": [
+          1376,
+          0
+        ],
+        "id": "b7966608-fa21-4591-9fbc-b6763a9f60cd",
+        "name": "Append or update row in sheet",
+        "credentials": {
+          "googleSheetsOAuth2Api": {
+            "id": "jtVKLlG0gYzvbVqE",
+            "name": "Google Sheets account"
+          }
+        }
+      },
+      {
+        "parameters": {
+          "resource": "draft",
+          "subject": "={{ $('Basic LLM Chain').item.json.output.emailSubject }}",
+          "message": "={{ $('Basic LLM Chain').item.json.output.emailBody }}",
+          "options": {
+            "sendTo": "={{ $('Code in JavaScript').item.json.email }}"
+          }
+        },
+        "type": "n8n-nodes-base.gmail",
+        "typeVersion": 2.2,
+        "position": [
+          1712,
+          0
+        ],
+        "id": "8a96e5a8-0776-47bb-9062-0100f3511150",
+        "name": "Create a draft",
+        "webhookId": "dcfa0780-ec03-47c8-adb1-8ccedb8e5ad2",
+        "credentials": {
+          "gmailOAuth2": {
+            "id": "OlcngQRSFsS5PGjV",
+            "name": "Gmail account"
+          }
+        }
+      }
+    ],
+    "connections": {
+      "On form submission": {
+        "main": [
+          [
+            {
+              "node": "HTTP Request",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "HTTP Request": {
+        "main": [
+          [
+            {
+              "node": "Code in JavaScript",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Code in JavaScript": {
+        "main": [
+          [
+            {
+              "node": "Basic LLM Chain",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Google Gemini Chat Model": {
+        "ai_languageModel": [
+          [
+            {
+              "node": "Basic LLM Chain",
+              "type": "ai_languageModel",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Structured Output Parser": {
+        "ai_outputParser": [
+          [
+            {
+              "node": "Basic LLM Chain",
+              "type": "ai_outputParser",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Basic LLM Chain": {
+        "main": [
+          [
+            {
+              "node": "Switch",
+              "type": "main",
+              "index": 0
+            },
+            {
+              "node": "Execute a SQL query",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Switch": {
+        "main": [
+          [
+            {
+              "node": "Append or update row in sheet",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Append or update row in sheet",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          []
+        ]
+      },
+      "Append or update row in sheet": {
+        "main": [
+          [
+            {
+              "node": "Create a draft",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      }
+    },
+    "settings": {
+      "executionOrder": "v1",
+      "binaryMode": "separate"
+    },
+    "pinData": {},
+    "tags": []
+}
