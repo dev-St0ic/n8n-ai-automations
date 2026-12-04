@@ -22,9 +22,29 @@ Inbound B2B leads go cold when sales teams spend hours manually researching pros
 
 ---
 
+## Project 2: Automated Invoice / Receipt Extraction & Accounting Reconciliation (`workflows/02-invoice-reconciliation.json`)
+
+![Invoice Extraction & Reconciliation](screenshots/02-invoice-reconciliation.png)
+
+### The Business Problem
+Finance and ops teams waste hours manually typing PDF/photo invoices into ledgers, renaming files for Drive archives, and catching duplicate submissions or vendor math overcharges.
+
+### How It Works
+1. **Binary Invoice Upload (`On form submission`):** Accepts `.pdf`, `.png`, `.jpg`, or `.jpeg` receipts and captures the submitter name.
+2. **Multimodal Vision Extraction (`Google Gemini 3.5 Flash Lite` — `Analyze an image`):** Reads line items, vendor, invoice number, date, currency, subtotal, tax, and printed total into clean JSON without hallucinating arithmetic.
+3. **Deterministic Math Verification (`Code` Node):** Independently sums `lineItems`, checks `subtotal + tax === total` (within `$0.02` rounding tolerance), validates required invoice fields, and builds a standardized archive filename (`YYYY-MM-DD_Vendor_InvoiceNumber.ext`).
+4. **PostgreSQL Duplicate Protection (`Execute a SQL query`):** Queries `n8n_invoices` (`invoice_number PRIMARY KEY`) to detect previously booked invoices before writing.
+5. **Conditional Routing (`If` → Valid & Unique vs. Finance Review):**
+   - **Valid & Unique (`true`):** Inserts the structured record (including JSONB line items) into PostgreSQL, re-attaches the original binary receipt, and auto-uploads the renamed file to **Google Drive**.
+   - **Math Error or Duplicate (`false`):** Blocks double-booking and sends a **Gmail** Human-in-the-Loop review alert to Finance detailing the printed vs. calculated total and exact discrepancy.
+
+*Includes test fixtures in `samples/` (`invoice-valid-INV-2026-8841.png` and `invoice-math-error-INV-2026-9902.png` with a `$100` overcharge).*
+
+---
+
 ## Upcoming Portfolio Workflows
 - [x] **01 — AI Lead Enrichment, Scoring & Instant Follow-Up Engine** (`workflows/01-ai-lead-qualification.json`)
-- [ ] **02 — Automated Invoice / Receipt Extraction & Accounting Reconciliation** *(Gemini Multimodal Vision/PDF + Math Verification + Google Drive Auto-Filing)*
+- [x] **02 — Automated Invoice / Receipt Extraction & Accounting Reconciliation** (`workflows/02-invoice-reconciliation.json`)
 - [ ] **03 — AI Support & Inbox Triage + Policy-Grounded Draft Copilot** *(Connects n8n → ResolveOps Webhook/MCP)*
 - [ ] **04 — Meeting Transcript → CRM Update & Action-Item Automator**
 - [ ] **05 — Automated Competitor / Job / Market Monitor + Weekly Digest**

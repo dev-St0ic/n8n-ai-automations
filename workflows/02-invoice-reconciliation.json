@@ -1,0 +1,327 @@
+{
+  "name": "02 - Invoice Extraction & Reconciliation",
+  "active": false,
+  "nodes": [
+      {
+        "parameters": {
+          "formTitle": "Invoice & Receipt Uploader",
+          "formDescription": "Upload a PDF or image invoice for automated extraction & reconciliation.",
+          "formFields": {
+            "values": [
+              {
+                "fieldLabel": "Invoice File",
+                "fieldType": "file",
+                "multipleFiles": false,
+                "acceptFileTypes": ".pdf,.png,.jpg,.jpeg",
+                "requiredField": true
+              },
+              {
+                "fieldLabel": "Submitted By"
+              }
+            ]
+          },
+          "options": {}
+        },
+        "type": "n8n-nodes-base.formTrigger",
+        "typeVersion": 2.7,
+        "position": [
+          0,
+          0
+        ],
+        "id": "c521eaa7-c15c-46f2-8cf8-140bd78ee6db",
+        "name": "On form submission",
+        "webhookId": "9210b097-1f68-4993-9760-50d9a92363e1"
+      },
+      {
+        "parameters": {
+          "resource": "image",
+          "operation": "analyze",
+          "modelId": {
+            "__rl": true,
+            "value": "models/gemini-3.5-flash-lite",
+            "mode": "list",
+            "cachedResultName": "Gemini 3.5 Flash Lite"
+          },
+          "text": "Extract all billing details from this invoice or receipt and return ONLY valid JSON with no markdown code fences or extra text.\n\nUse this exact JSON structure:\n{\n  \"vendorName\": \"string\",\n  \"invoiceNumber\": \"string (use UNKNOWN if missing)\",\n  \"invoiceDate\": \"YYYY-MM-DD\",\n  \"currency\": \"PHP or USD (3-letter ISO code)\",\n  \"lineItems\": [\n    {\n      \"description\": \"string\",\n      \"quantity\": 1,\n      \"unitPrice\": 0.00,\n      \"lineTotal\": 0.00\n    }\n  ],\n  \"subtotal\": 0.00,\n  \"tax\": 0.00,\n  \"total\": 0.00\n}\n\nRules:\n- Numbers must be numeric (no currency symbols or commas).\n- Copy the exact printed subtotal, tax, and total from the document even if they do not add up.",
+          "inputType": "binary",
+          "binaryPropertyName": "Invoice_File",
+          "options": {}
+        },
+        "type": "@n8n/n8n-nodes-langchain.googleGemini",
+        "typeVersion": 1.2,
+        "position": [
+          224,
+          0
+        ],
+        "id": "25784c38-954a-47fc-9386-de7489e73543",
+        "name": "Analyze an image",
+        "credentials": {
+          "googlePalmApi": {
+            "id": "rJH2gBzbHGoIMZQu",
+            "name": "Google Gemini(PaLM) Api account"
+          }
+        }
+      },
+      {
+        "parameters": {
+          "jsCode": "const formItem = $('On form submission').item;\nconst rawText = $input.item.json?.content?.parts?.[0]?.text ?? '{}';\n\n// Strip accidental markdown code fences if present\nconst cleaned = rawText\n  .replace(/^```json\\s*/i, '')\n  .replace(/^```\\s*/i, '')\n  .replace(/```$/i, '')\n  .trim();\n\nlet parsed = {};\nlet parseError = null;\ntry {\n  parsed = JSON.parse(cleaned);\n} catch (err) {\n  parseError = `Invalid JSON from AI: ${err.message}`;\n}\n\nconst vendorName = String(parsed.vendorName ?? 'UNKNOWN').trim();\nconst invoiceNumber = String(parsed.invoiceNumber ?? 'UNKNOWN').trim();\nconst invoiceDate = String(parsed.invoiceDate ?? '1970-01-01').trim();\nconst currency = String(parsed.currency ?? 'PHP').trim().toUpperCase();\nconst lineItems = Array.isArray(parsed.lineItems) ? parsed.lineItems : [];\n\nconst subtotal = Number(parsed.subtotal ?? 0);\nconst tax = Number(parsed.tax ?? 0);\nconst total = Number(parsed.total ?? 0);\n\nconst lineItemsSum = Number(\n  lineItems.reduce((sum, item) => sum + Number(item.lineTotal ?? 0), 0).toFixed(2)\n);\nconst calculatedTotal = Number((subtotal + tax).toFixed(2));\n\nconst errors = [];\nif (parseError) errors.push(parseError);\nif (!vendorName || vendorName === 'UNKNOWN') errors.push('Missing vendor name');\nif (!invoiceNumber || invoiceNumber === 'UNKNOWN') errors.push('Missing invoice number');\nif (total <= 0) errors.push('Invoice total must be greater than 0');\nif (Math.abs(calculatedTotal - total) > 0.02) {\n  errors.push(`Total mismatch: subtotal (${subtotal}) + tax (${tax}) = ${calculatedTotal}, printed total = ${total}`);\n}\nif (lineItems.length > 0 && Math.abs(lineItemsSum - subtotal) > 0.02) {\n  errors.push(`Line items sum (${lineItemsSum}) does not match subtotal (${subtotal})`);\n}\n\nconst safeVendor = vendorName.replace(/[^a-zA-Z0-9]+/g, '_').slice(0, 30) || 'UnknownVendor';\nconst safeInv = invoiceNumber.replace(/[^a-zA-Z0-9-]+/g, '_').slice(0, 30) || 'NO_INV';\nconst origExt = formItem.binary?.Invoice_File?.fileExtension || 'jpg';\n\nreturn {\n  json: {\n    vendorName,\n    invoiceNumber,\n    invoiceDate,\n    currency,\n    subtotal,\n    tax,\n    total,\n    lineItemsSum,\n    calculatedTotal,\n    lineItems,\n    submittedBy: formItem.json['Submitted By'] ?? 'Anonymous',\n    mathValid: errors.length === 0,\n    validationErrors: errors,\n    driveFileName: `${invoiceDate}_${safeVendor}_${safeInv}.${origExt}`,\n  },\n  // Carry the original uploaded file forward so Google Drive can archive it!\n  binary: formItem.binary,\n};"
+        },
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          448,
+          0
+        ],
+        "id": "a87a18ae-04a3-48d8-b9e0-20d63f6524cb",
+        "name": "Code in JavaScript"
+      },
+      {
+        "parameters": {
+          "operation": "executeQuery",
+          "query": "SELECT EXISTS (\n  SELECT 1 FROM n8n_invoices\n  WHERE invoice_number = '{{ $json.invoiceNumber.replaceAll(\"'\", \"''\") }}'\n) AS is_duplicate;",
+          "options": {}
+        },
+        "type": "n8n-nodes-base.postgres",
+        "typeVersion": 2.9,
+        "position": [
+          672,
+          0
+        ],
+        "id": "f6fa9886-7efc-420c-a630-3570d7d8a775",
+        "name": "Execute a SQL query",
+        "credentials": {
+          "postgres": {
+            "id": "6DVyGu27DoC8D0Zo",
+            "name": "Postgres account"
+          }
+        }
+      },
+      {
+        "parameters": {
+          "conditions": {
+            "options": {
+              "caseSensitive": true,
+              "leftValue": "",
+              "typeValidation": "strict",
+              "version": 4
+            },
+            "conditions": [
+              {
+                "id": "29daa2f1-e177-4412-b14a-fedd58c623fe",
+                "leftValue": "={{ $('Code in JavaScript').item.json.mathValid }}",
+                "rightValue": "",
+                "operator": {
+                  "type": "boolean",
+                  "operation": "true",
+                  "singleValue": true
+                }
+              },
+              {
+                "id": "4973febd-2e2c-470b-9ccb-14265c35ff31",
+                "leftValue": "={{ $json.is_duplicate }}",
+                "rightValue": "",
+                "operator": {
+                  "type": "boolean",
+                  "operation": "false",
+                  "singleValue": true
+                }
+              }
+            ],
+            "combinator": "and"
+          },
+          "options": {}
+        },
+        "type": "n8n-nodes-base.if",
+        "typeVersion": 2.4,
+        "position": [
+          896,
+          0
+        ],
+        "id": "f8737d8d-275b-4a24-84ab-fa8ab6750f11",
+        "name": "If"
+      },
+      {
+        "parameters": {
+          "operation": "sendAndWait",
+          "sendTo": "finance-team@example.com",
+          "subject": "=Invoice Review Required: {{ $('Code in JavaScript').item.json.vendorName }} ({{ $('Code in JavaScript').item.json.invoiceNumber }})",
+          "message": "=An uploaded invoice failed automated reconciliation and requires Finance review.\n\nVendor: {{ $('Code in JavaScript').item.json.vendorName }}\nInvoice #: {{ $('Code in JavaScript').item.json.invoiceNumber }}\nDate: {{ $('Code in JavaScript').item.json.invoiceDate }}\nPrinted Total: {{ $('Code in JavaScript').item.json.currency }} {{ $('Code in JavaScript').item.json.total }}\nCalculated Total: {{ $('Code in JavaScript').item.json.currency }} {{ $('Code in JavaScript').item.json.calculatedTotal }}\nDuplicate Invoice?: {{ $json.is_duplicate }}\nValidation Errors: {{ $('Code in JavaScript').item.json.validationErrors.join(', ') }}\nSubmitted By: {{ $('Code in JavaScript').item.json.submittedBy }}",
+          "options": {}
+        },
+        "type": "n8n-nodes-base.gmail",
+        "typeVersion": 2.2,
+        "position": [
+          1120,
+          96
+        ],
+        "id": "1be7cceb-1039-4b58-8700-1cc30433a350",
+        "name": "Send message and wait for response",
+        "webhookId": "0e93e5b7-f02d-4b2c-a2b6-f6204b5662c3",
+        "credentials": {
+          "gmailOAuth2": {
+            "id": "OlcngQRSFsS5PGjV",
+            "name": "Gmail account"
+          }
+        }
+      },
+      {
+        "parameters": {
+          "inputDataFieldName": "Invoice_File",
+          "name": "={{ $json.driveFileName }}",
+          "driveId": {
+            "__rl": true,
+            "mode": "list",
+            "value": "My Drive"
+          },
+          "folderId": {
+            "__rl": true,
+            "mode": "list",
+            "value": "root",
+            "cachedResultName": "/ (Root folder)"
+          },
+          "options": {}
+        },
+        "type": "n8n-nodes-base.googleDrive",
+        "typeVersion": 3,
+        "position": [
+          1536,
+          -96
+        ],
+        "id": "c1052814-cf34-4e3d-a8c3-a07a96a726bf",
+        "name": "Upload file",
+        "credentials": {
+          "googleDriveOAuth2Api": {
+            "id": "WVqF0EZ6GURL5XNR",
+            "name": "Google Drive account"
+          }
+        }
+      },
+      {
+        "parameters": {
+          "operation": "executeQuery",
+          "query": "INSERT INTO n8n_invoices (\n  invoice_number, vendor_name, invoice_date, currency,\n  subtotal, tax, total, calculated_total, math_valid,\n  status, submitted_by, line_items_json\n) VALUES (\n  '{{ $('Code in JavaScript').item.json.invoiceNumber.replaceAll(\"'\", \"''\") }}',\n  '{{ $('Code in JavaScript').item.json.vendorName.replaceAll(\"'\", \"''\") }}',\n  '{{ $('Code in JavaScript').item.json.invoiceDate }}',\n  '{{ $('Code in JavaScript').item.json.currency }}',\n  {{ $('Code in JavaScript').item.json.subtotal }},\n  {{ $('Code in JavaScript').item.json.tax }},\n  {{ $('Code in JavaScript').item.json.total }},\n  {{ $('Code in JavaScript').item.json.calculatedTotal }},\n  {{ $('Code in JavaScript').item.json.mathValid }},\n  'approved',\n  '{{ $('Code in JavaScript').item.json.submittedBy.replaceAll(\"'\", \"''\") }}',\n  '{{ JSON.stringify($('Code in JavaScript').item.json.lineItems).replaceAll(\"'\", \"''\") }}'::jsonb\n)\nRETURNING invoice_number, vendor_name, total, status;",
+          "options": {}
+        },
+        "type": "n8n-nodes-base.postgres",
+        "typeVersion": 2.9,
+        "position": [
+          1120,
+          -96
+        ],
+        "id": "329cb9e9-c03d-4cdc-a861-4ef283e87743",
+        "name": "Execute a SQL query1",
+        "credentials": {
+          "postgres": {
+            "id": "6DVyGu27DoC8D0Zo",
+            "name": "Postgres account"
+          }
+        }
+      },
+      {
+        "parameters": {
+          "mode": "runOnceForEachItem",
+          "jsCode": "return {\n  json: $('Code in JavaScript').item.json,\n  binary: $('On form submission').item.binary,\n};"
+        },
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          1344,
+          -96
+        ],
+        "id": "f988f292-0d5e-4e90-969f-933a2f40b536",
+        "name": "Code in JavaScript1"
+      }
+    ],
+    "connections": {
+      "On form submission": {
+        "main": [
+          [
+            {
+              "node": "Analyze an image",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Analyze an image": {
+        "main": [
+          [
+            {
+              "node": "Code in JavaScript",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Code in JavaScript": {
+        "main": [
+          [
+            {
+              "node": "Execute a SQL query",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Execute a SQL query": {
+        "main": [
+          [
+            {
+              "node": "If",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "If": {
+        "main": [
+          [
+            {
+              "node": "Execute a SQL query1",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Send message and wait for response",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Execute a SQL query1": {
+        "main": [
+          [
+            {
+              "node": "Code in JavaScript1",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Code in JavaScript1": {
+        "main": [
+          [
+            {
+              "node": "Upload file",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      }
+    },
+    "settings": {
+      "executionOrder": "v1",
+      "binaryMode": "separate"
+    },
+    "pinData": {},
+    "tags": []
+}
