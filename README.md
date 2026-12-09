@@ -44,7 +44,7 @@ Finance and ops teams waste hours manually typing PDF/photo invoices into ledger
 
 ## Project 3: Autonomous Multi-Tool Support Agent + ResolveOps Integration (`workflows/03-autonomous-support-agent.json`)
 
-![Autonomous Support Agent](screenshots/03-autonomous-support-agent.png)
+![Autonomous Support Agent](screenshots/03-autonomous-support-agent.jpg)
 
 ### The Business Problem
 Support teams need AI to handle inbound customer emails end-to-end—verifying real order status, checking refund/SLA policies, and logging tickets—without risking hallucinations, prompt-injection abuse, or unreviewed outbound replies.
