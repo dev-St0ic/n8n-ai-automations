@@ -1,0 +1,148 @@
+{
+  "updatedAt": "2026-12-09T08:01:17.017Z",
+  "createdAt": "2026-12-09T07:57:14.079Z",
+  "id": "GRPIjQI9k6ZOdXiP",
+  "name": "Automated 24h Appointment Reminders",
+  "description": null,
+  "active": false,
+  "isArchived": false,
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 15
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        0
+      ],
+      "id": "acdfb456-8aef-4252-a217-81bf08f54d86",
+      "name": "Schedule Trigger"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT id, booking_code, customer_name, customer_email, channel, service_name, price_php,\n       to_char(booking_date, 'YYYY-MM-DD') AS booking_date, start_time, end_time\nFROM n8n_bookings\nWHERE status = 'confirmed'\n  AND reminder_24h_sent = FALSE\n  AND booking_date BETWEEN CURRENT_DATE AND (CURRENT_DATE + INTERVAL '1 day')::date\nORDER BY booking_date, start_time;",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.9,
+      "position": [
+        224,
+        0
+      ],
+      "id": "41ba82d2-f213-419b-b927-b88f8dd155b7",
+      "name": "Find Due 24h Reminders",
+      "credentials": {
+        "postgres": {
+          "id": "6DVyGu27DoC8D0Zo",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $json.customer_email }}",
+        "subject": "=Reminder: Your {{ $json.service_name }} Appointment Tomorrow [{{ $json.booking_code }}]",
+        "emailType": "text",
+        "message": "=Hi {{ $json.customer_name }},  Friendly reminder about your upcoming appointment at Apex Wellness & Dental Clinic!  Booking Code: {{ $json.booking_code }} Service: {{ $json.service_name }} (PHP {{ $json.price_php }}) Date: {{ $json.booking_date }} Time: {{ $json.start_time }} - {{ $json.end_time }} Location: 4F Bonifacio High Street, BGC, Taguig  Message our Telegram or Web chat with your booking code if you need to reschedule or cancel. See you soon!",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        448,
+        0
+      ],
+      "id": "ff8add28-f012-4cbb-87bb-21ee01182e4d",
+      "name": "Send 24h Reminder Email",
+      "webhookId": "92b3a972-8a7b-4118-bf83-042ceeae052a",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "OlcngQRSFsS5PGjV",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE n8n_bookings\nSET reminder_24h_sent = TRUE\nWHERE id = {{ $('Find Due 24h Reminders').item.json.id }}\nRETURNING booking_code, reminder_24h_sent;",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.9,
+      "position": [
+        672,
+        0
+      ],
+      "id": "6538faba-888a-4a11-a42a-62144e1e176d",
+      "name": "Mark Reminder Sent",
+      "credentials": {
+        "postgres": {
+          "id": "6DVyGu27DoC8D0Zo",
+          "name": "Postgres account"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "Find Due 24h Reminders",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find Due 24h Reminders": {
+      "main": [
+        [
+          {
+            "node": "Send 24h Reminder Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send 24h Reminder Email": {
+      "main": [
+        [
+          {
+            "node": "Mark Reminder Sent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "staticData": null,
+  "meta": {
+    "templateCredsSetupCompleted": true
+  },
+  "nodeGroups": [],
+  "pinData": {},
+  "versionId": "42c5ffdb-69b9-41f5-b81a-b405bf6ba97d",
+  "activeVersionId": null,
+  "versionCounter": 15,
+  "triggerCount": 0,
+  "sourceWorkflowId": null,
+  "tags": []
+}

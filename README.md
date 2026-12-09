@@ -60,12 +60,41 @@ Support teams need AI to handle inbound customer emails end-to-end—verifying r
 
 ---
 
+## Project 4: AI Omnichannel Booking Concierge & Automated 24h Reminder System (`workflows/04a-ai-booking-concierge.json` & `workflows/04b-automated-24h-reminders.json`)
+
+![AI Omnichannel Booking Concierge](screenshots/04a-ai-booking-concierge.jpg)
+
+![Automated 24h Appointment Reminders](screenshots/04b-automated-24h-reminders.png)
+
+### The Business Problem
+Service businesses (clinics, salons, spas, home services) lose revenue every day from slow replies across chat channels, manual calendar management, accidental double-bookings, and customer no-shows.
+
+### How It Works (Modular Omnichannel Architecture)
+Split into **2 modular workflows** (preventing monolith canvas sprawl) backed by PostgreSQL:
+
+1. **Workflow `04a` — Omnichannel AI Booking Concierge (`Web Chat` + `Telegram` + `Voice Notes`):**
+   - **Omnichannel Intake & Voice Transcription:** Accepts both text and real mobile voice notes (`.oga`/audio uploads), transcribes speech verbatim via **Google Gemini (`Analyze audio`)**, and normalizes every platform into one standard session schema (`channel`, `sessionId`, `senderId`, `inputType`, `messageText`, `todayDate`) via `Prepare Session`.
+   - **Persistent `Postgres Chat Memory`:** Stores multi-turn conversation history per customer (`web_<id>` / `tg_<id>`) in PostgreSQL (`n8n_chat_histories`) so returning customers never repeat context.
+   - **5 Live Booking Tools (`Google Gemini 3.5 Flash Lite` + Anti-Hallucination Guardrails):**
+     - `get_services_and_availability`: Queries live service pricing (`n8n_services`) and booked slots (`n8n_bookings`) in one SQL call.
+     - `create_booking_in_db`: Inserts confirmed appointments with a **PostgreSQL partial unique index** (`UNIQUE (booking_date, start_time) WHERE status = 'confirmed'`) that physically prevents double-booking race conditions and generates `BK-XXXX` codes.
+     - `manage_booking_in_db`: Looks up or cancels existing appointments by booking code or email.
+     - `create_calendar_event`: Syncs confirmed appointments straight to **Google Calendar**.
+     - `send_booking_confirmation`: Emails confirmation details and booking code via **Gmail**.
+   - **Platform Reply Router (`Route By Platform`):** Routes the AI response back to the originating channel (`web_chat` or `telegram` — easily extensible to Meta Messenger / WhatsApp via the same adapter pattern).
+
+2. **Workflow `04b` — Automated 24h Appointment Reminders (`Schedule Trigger`):**
+   - Runs every 15 minutes, queries `n8n_bookings` for upcoming confirmed appointments (`reminder_24h_sent = FALSE`), sends a branded reminder email via **Gmail**, and immediately marks `reminder_24h_sent = TRUE` in PostgreSQL for **100% idempotency** (zero duplicate reminders).
+
+---
+
 ## Upcoming Portfolio Workflows
 - [x] **01 — AI Lead Enrichment, Scoring & Instant Follow-Up Engine** (`workflows/01-ai-lead-qualification.json`)
 - [x] **02 — Automated Invoice / Receipt Extraction & Accounting Reconciliation** (`workflows/02-invoice-reconciliation.json`)
 - [x] **03 — Autonomous Multi-Tool Support Agent + ResolveOps Integration** (`workflows/03-autonomous-support-agent.json`)
-- [ ] **04 — Meeting Transcript → CRM Update & Action-Item Automator**
-- [ ] **05 — Automated Competitor / Job / Market Monitor + Weekly Digest**
+- [x] **04 — AI Omnichannel Booking Concierge & 24h Reminder System** (`workflows/04a-ai-booking-concierge.json`, `workflows/04b-automated-24h-reminders.json`)
+- [ ] **05 — Meeting Transcript → CRM Update & Action-Item Automator**
+- [ ] **06 — Automated Competitor / Job / Market Monitor + Weekly Digest**
 
 ---
 
