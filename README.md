@@ -42,10 +42,28 @@ Finance and ops teams waste hours manually typing PDF/photo invoices into ledger
 
 ---
 
+## Project 3: Autonomous Multi-Tool Support Agent + ResolveOps Integration (`workflows/03-autonomous-support-agent.json`)
+
+![Autonomous Support Agent](screenshots/03-autonomous-support-agent.png)
+
+### The Business Problem
+Support teams need AI to handle inbound customer emails end-to-end—verifying real order status, checking refund/SLA policies, and logging tickets—without risking hallucinations, prompt-injection abuse, or unreviewed outbound replies.
+
+### How It Works (Advanced Multi-Tool Agent + Pause/Resume HITL)
+1. **Live Inbox Trigger (`Gmail Trigger`):** Polls incoming support emails (`subject:SupportTest` safety filter for testing) and wraps customer body text in `<untrusted_customer_email>` delimiters against indirect prompt injection.
+2. **Autonomous Multi-Tool `AI Agent` (`Google Gemini 3.5 Flash Lite` + `Structured Output Parser` + `maxIterations: 6`):** Dynamically decides when and how to call 3 live tools:
+   - **`lookup_order_in_db` (`Postgres Tool`):** Queries live `orders` & `customers` tables to verify paid/refunded status, amount, and plan tier.
+   - **`search_resolveops_policies` (`HTTP Request Tool`):** Calls the custom **[ResolveOps](https://github.com/dev-St0ic/ResolveOps)** PostgreSQL `pgvector` Hybrid RAG API (`POST /api/knowledge/search`) to ground every reply in official refund & SLA rules.
+   - **`create_resolveops_ticket` (`HTTP Request Tool`):** Calls the **ResolveOps** Webhook API (`POST /api/webhooks/tickets`) to create and triage a live ticket inside the Next.js dashboard.
+3. **True Pause-and-Resume Human-in-the-Loop (`If` → `Gmail: Send message and wait for response`):** For real support tickets, pauses execution mid-flight and emails a supervisor the agent's findings, policy citation, ticket number, and proposed reply with clickable **Approve / Decline** buttons.
+4. **Automated Thread Reply (`If1` → `Gmail: Reply to a message`):** Only when the human clicks **Approve** does the workflow wake up and send the reply directly inside the customer's Gmail thread.
+
+---
+
 ## Upcoming Portfolio Workflows
 - [x] **01 — AI Lead Enrichment, Scoring & Instant Follow-Up Engine** (`workflows/01-ai-lead-qualification.json`)
 - [x] **02 — Automated Invoice / Receipt Extraction & Accounting Reconciliation** (`workflows/02-invoice-reconciliation.json`)
-- [ ] **03 — AI Support & Inbox Triage + Policy-Grounded Draft Copilot** *(Connects n8n → ResolveOps Webhook/MCP)*
+- [x] **03 — Autonomous Multi-Tool Support Agent + ResolveOps Integration** (`workflows/03-autonomous-support-agent.json`)
 - [ ] **04 — Meeting Transcript → CRM Update & Action-Item Automator**
 - [ ] **05 — Automated Competitor / Job / Market Monitor + Weekly Digest**
 
