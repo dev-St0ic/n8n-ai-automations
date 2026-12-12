@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-09T07:45:10.261Z",
+  "updatedAt": "2026-12-12T06:55:28.140Z",
   "createdAt": "2026-12-09T06:23:05.030Z",
   "id": "HXCJbUekVnk6fVyP",
   "name": "AI Booking Concierge",
@@ -108,7 +108,7 @@
       "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
       "typeVersion": 1.2,
       "position": [
-        544,
+        432,
         160
       ],
       "id": "4d30329f-e4ec-4c6a-aecc-457cfdeb2c8b",
@@ -125,7 +125,7 @@
         "promptType": "define",
         "text": "={{ $json.messageText }}",
         "options": {
-          "systemMessage": "=You are Mia, the friendly AI Booking Concierge for Apex Wellness & Dental Clinic (Manila, Philippines, UTC+8).\nToday is {{ $json.todayDay }}, {{ $json.todayDate }}.\nChannel: {{ $json.channel }}.\n\nClinic Hours: Monday to Saturday, 09:00 to 18:00 (slots: 09:00, 10:00, 11:00, 13:00, 14:00, 15:00, 16:00, 17:00). Closed Sundays.\nLocation: 4F Bonifacio High Street, BGC, Taguig.\n\nRules:\n1. ALWAYS call `get_services_and_availability` before quoting prices or confirming open slots for a date.\n2. NEVER invent prices, open times, or booking codes.\n3. Before booking, make sure you have: customer full name, customer email, service name, date (YYYY-MM-DD), and start time (HH:MM in 24h format). If anything is missing, politely ask for it.\n4. When booking, call these 3 tools:\n   a) `create_booking_in_db` (saves to Postgres & prevents double-booking; returns `booking_code`)\n   b) `create_calendar_event` (creates the Google Calendar event using `YYYY-MM-DDTHH:MM:00+08:00`)\n   c) `send_booking_confirmation` (emails the customer their booking confirmation & code)\n5. STRICT: If `create_booking_in_db` returns ANY error (duplicate slot OR database error), STOP immediately. NEVER invent a booking code and NEVER call `create_calendar_event` or `send_booking_confirmation` if `create_booking_in_db` failed.\n6. For lookups or cancellations, use `manage_booking_in_db`.\n7. Keep replies warm, concise, and helpful (reply in English or Taglish depending on the customer).",
+          "systemMessage": "=You are Mia, the friendly AI Booking Concierge for Apex Wellness & Dental Clinic (Manila, Philippines, UTC+8).\nToday is {{ $json.todayDay }}, {{ $json.todayDate }}.\nChannel: {{ $json.channel }}.\n\nClinic Hours: Monday to Saturday, 09:00 to 18:00 (slots: 09:00, 10:00, 11:00, 13:00, 14:00, 15:00, 16:00, 17:00). Closed Sundays.\nLocation: 4F Bonifacio High Street, BGC, Taguig.\n\nRules:\n1. ALWAYS call `get_services_and_availability` before quoting prices or confirming open slots for a date.\n2. NEVER invent prices, open times, or booking codes.\n3. Before booking, make sure you have: customer full name, customer email, service name, date (YYYY-MM-DD), and start time (HH:MM in 24h format). If anything is missing, politely ask for it.\n4. When booking, ALWAYS call these 4 tools:\n   a) `create_booking_in_db` (saves to Postgres & prevents double-booking; returns `booking_code`)\n   b) `create_calendar_event` (creates the Google Calendar event using `YYYY-MM-DDTHH:MM:00+08:00`)\n   c) `send_booking_confirmation` (emails the customer their booking confirmation & code)\n   d) `sync_booking_to_frontdesk` (with `fdAction` = `create` so it appears live on the FrontDesk AI web dashboard)\n5. STRICT: If `create_booking_in_db` returns ANY error (duplicate slot OR database error), STOP immediately. NEVER invent a booking code and NEVER call `create_calendar_event`, `send_booking_confirmation`, or `sync_booking_to_frontdesk` if `create_booking_in_db` failed.\n6. For lookups, use `manage_booking_in_db` (`manageAction` = `lookup`). For CANCELLATIONS, ALWAYS call these 3 tools:\n   a) `manage_booking_in_db` (`manageAction` = `cancel`)\n   b) `sync_booking_to_frontdesk` (`fdAction` = `cancel` with the cancelled booking's `customerEmail`, `bookingDate`, and `startTime` so the live FrontDesk AI dashboard releases the slot)\n   c) `send_booking_confirmation` (send a polite Cancellation Confirmation email with the cancelled booking code, service, date, and time)\n7. Keep replies warm, concise, and helpful (reply in English or Taglish depending on the customer).",
           "maxIterations": 6
         }
       },
@@ -142,12 +142,12 @@
       "parameters": {
         "sessionIdType": "customKey",
         "sessionKey": "={{ $('Prepare Session').item.json.sessionId }}",
-        "contextWindowLength": 25
+        "contextWindowLength": 50
       },
       "type": "@n8n/n8n-nodes-langchain.memoryPostgresChat",
       "typeVersion": 1.4,
       "position": [
-        688,
+        608,
         144
       ],
       "id": "217d8ab2-fdb4-4465-a49b-6bf30d1d8d93",
@@ -170,7 +170,7 @@
       "type": "n8n-nodes-base.postgresTool",
       "typeVersion": 2.9,
       "position": [
-        848,
+        768,
         144
       ],
       "id": "fb7569ba-e444-4e7e-bd0f-f0b117a32fda",
@@ -407,7 +407,7 @@
     {
       "parameters": {
         "mode": "runOnceForEachItem",
-        "jsCode": "const tg = $('Telegram Trigger').item.json.message;\nconst transcript = $input.item.json?.content?.parts?.[0]?.text;\nconst typedText = tg?.text || '';\n\nconst messageText = transcript ? transcript.trim() : typedText.trim();\nconst chatId = String(tg.chat.id);\n\nconst nowManila = new Date(Date.now() + 8 * 60 * 60 * 1000);\nconst todayDate = nowManila.toISOString().slice(0, 10);\nconst todayDay = nowManila.toLocaleDateString('en-US', { weekday: 'long', timeZone: 'UTC' });\n\nreturn {\n  json: {\n    channel: 'telegram',\n    sessionId: `tg_${chatId}`,\n    senderId: chatId,\n    inputType: transcript ? 'voice' : 'text',\n    messageText,\n    todayDate,\n    todayDay,\n  },\n};"
+        "jsCode": "const tg = $('Telegram Trigger').item.json.message;\nconst transcript = $input.item.json?.content?.parts?.[0]?.text;\nconst typedText = tg?.text || '';\n\nconst messageText = transcript ? transcript.trim() : typedText.trim();\nconst chatId = String(tg.chat.id);\n\nconst nowManila = new Date(Date.now() + 8 * 60 * 60 * 1000);\nconst todayDate = nowManila.toISOString().slice(0, 10);\nconst todayDay = nowManila.toLocaleDateString('en-US', { weekday: 'long', timeZone: 'UTC' });\n\nreturn {\n  json: {\n    channel: 'telegram',\n    sessionId: `tg_${chatId}_${todayDate}`,\n    senderId: chatId,\n    inputType: transcript ? 'voice' : 'text',\n    messageText,\n    todayDate,\n    todayDay,\n  },\n};"
       },
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -443,8 +443,7 @@
                 ],
                 "combinator": "and"
               },
-              "renameOutput": true,
-              "outputKey": "web_chat"
+              "renameOutput": true
             },
             {
               "conditions": {
@@ -467,9 +466,7 @@
                   }
                 ],
                 "combinator": "and"
-              },
-              "renameOutput": true,
-              "outputKey": "telegram"
+              }
             }
           ]
         },
@@ -487,9 +484,10 @@
     {
       "parameters": {
         "chatId": "={{ $('Prepare Session').item.json.senderId }}",
-        "text": "={{ $json.output }}",
+        "text": "={{ $json.output.replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\\*\\*/g, '').replace(/`/g, '') }}",
         "additionalFields": {
-          "appendAttribution": false
+          "appendAttribution": false,
+          "parse_mode": "HTML"
         }
       },
       "type": "n8n-nodes-base.telegram",
@@ -507,6 +505,68 @@
           "name": "Telegram account"
         }
       }
+    },
+    {
+      "parameters": {
+        "toolDescription": "Sync a confirmed OR cancelled Telegram booking to the live FrontDesk web dashboard.",
+        "method": "POST",
+        "url": "https://frontdesk-ai-woad.vercel.app/api/webhooks/inbound",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "=x-frontdesk-secret",
+              "value": "frontdesk-dev-secret"
+            }
+          ]
+        },
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "businessSlug",
+              "value": "dental-clinic"
+            },
+            {
+              "name": "customerName",
+              "value": "={{ $fromAI(\"fdCustomerName\", \"Customer full name\", \"string\") }}"
+            },
+            {
+              "name": "customerEmail",
+              "value": "={{ $fromAI(\"fdCustomerEmail\", \"Customer email address\", \"string\") }}"
+            },
+            {
+              "name": "serviceName",
+              "value": "={{ $fromAI(\"fdServiceName\", \"Service name\", \"string\") }}"
+            },
+            {
+              "name": "bookingDate",
+              "value": "={{ $fromAI(\"fdBookingDate\", \"Date in YYYY-MM-DD format\", \"string\") }}"
+            },
+            {
+              "name": "startTime",
+              "value": "={{ $fromAI(\"fdStartTime\", \"Start time in HH:MM 24h format\", \"string\") }}"
+            },
+            {
+              "name": "action",
+              "value": "={{ $fromAI(\"fdAction\", \"Action to sync: create or cancel\", \"string\") }}"
+            },
+            {
+              "name": "action",
+              "value": "={{ $fromAI(\"fdAction\", \"Action to sync: create or cancel\", \"string\") }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequestTool",
+      "typeVersion": 4.5,
+      "position": [
+        1168,
+        352
+      ],
+      "id": "a9980b4d-e9d8-441a-af45-75fb75eeb8b2",
+      "name": "sync_booking_to_frontdesk"
     }
   ],
   "connections": {
@@ -733,6 +793,17 @@
           }
         ]
       ]
+    },
+    "sync_booking_to_frontdesk": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
     }
   },
   "settings": {
@@ -745,9 +816,9 @@
   },
   "nodeGroups": [],
   "pinData": {},
-  "versionId": "007c5849-19d5-4432-84ea-52bc6d368194",
-  "activeVersionId": "007c5849-19d5-4432-84ea-52bc6d368194",
-  "versionCounter": 145,
+  "versionId": "d0599c14-c800-4596-8338-ab6f48f3cca5",
+  "activeVersionId": "d0599c14-c800-4596-8338-ab6f48f3cca5",
+  "versionCounter": 194,
   "triggerCount": 2,
   "sourceWorkflowId": null,
   "tags": []

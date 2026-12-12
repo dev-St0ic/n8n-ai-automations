@@ -1,0 +1,196 @@
+{
+  "updatedAt": "2026-12-12T06:54:34.800Z",
+  "createdAt": "2026-12-12T03:21:12.206Z",
+  "id": "9o0p0s3Etk9OtNqt",
+  "name": "FrontDesk Voice to Calendar & Gmail",
+  "description": null,
+  "active": true,
+  "isArchived": false,
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "=frontdesk-booking",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        0
+      ],
+      "id": "f2e3b74d-55d9-4f95-817f-e98711a37fdd",
+      "name": "Webhook",
+      "webhookId": "f139d3ef-2b16-4d35-bdf0-f6329d9ba966"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "11a13bfd-5d7e-49f9-a921-d2a1cee1200d",
+              "leftValue": "={{ $json.body.event }}",
+              "rightValue": "booking.confirmed",
+              "operator": {
+                "type": "string",
+                "operation": "equals",
+                "name": "filter.operator.equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        224,
+        0
+      ],
+      "id": "c5d8d616-6e2d-480a-aa3d-ee7e64fe88ef",
+      "name": "If"
+    },
+    {
+      "parameters": {
+        "calendar": {
+          "__rl": true,
+          "value": "primary",
+          "mode": "list",
+          "cachedResultName": "primary"
+        },
+        "start": "={{ $json.body.data.bookingDate }}T{{ $json.body.data.startTime }}:00+08:00",
+        "end": "={{ $json.body.data.bookingDate }}T{{ $json.body.data.endTime }}:00+08:00",
+        "additionalFields": {
+          "summary": "=[{{ $json.body.data.bookingCode }}] {{ $json.body.data.serviceName }} - {{ $json.body.data.customerName }}"
+        }
+      },
+      "type": "n8n-nodes-base.googleCalendar",
+      "typeVersion": 1.4,
+      "position": [
+        448,
+        -96
+      ],
+      "id": "ffd90eba-12c4-4ae3-bad5-927de5f11f80",
+      "name": "Create an event",
+      "credentials": {
+        "googleCalendarOAuth2Api": {
+          "id": "0V9QqsWvTPdAtLrl",
+          "name": "Google Calendar account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $('Webhook').item.json.body.data.customerEmail }}",
+        "subject": "=Appointment Confirmed [{{ $('Webhook').item.json.body.data.bookingCode }}] - FrontDesk AI",
+        "emailType": "text",
+        "message": "=Hi {{ $('Webhook').item.json.body.data.customerName }},  Your appointment is confirmed via FrontDesk AI!  Booking Code: {{ $('Webhook').item.json.body.data.bookingCode }} Service: {{ $('Webhook').item.json.body.data.serviceName }} Date: {{ $('Webhook').item.json.body.data.bookingDate }} Time: {{ $('Webhook').item.json.body.data.startTime }} - {{ $('Webhook').item.json.body.data.endTime }}  See you soon!",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        672,
+        -96
+      ],
+      "id": "2b9ea224-fafd-42c5-9c34-846f9ba5194a",
+      "name": "Send a message",
+      "webhookId": "709d27f2-1fd1-47e7-8ee9-ac022bf9f094",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "OlcngQRSFsS5PGjV",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $json.body.data.customerEmail }}",
+        "subject": "=Appointment Cancelled [{{ $json.body.data.bookingCode }}] - FrontDesk AI",
+        "emailType": "text",
+        "message": "=Hi {{ $json.body.data.customerName }},  Your appointment has been cancelled as requested.  Booking Code: {{ $json.body.data.bookingCode }} Service: {{ $json.body.data.serviceName }} Date & Time: {{ $json.body.data.bookingDate }} ({{ $json.body.data.startTime }} - {{ $json.body.data.endTime }})  You can re-book anytime via FrontDesk AI or Telegram. Thank you!",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        448,
+        96
+      ],
+      "id": "56f02655-0c69-44a3-a8e9-a383d8c1abff",
+      "name": "Send a message1",
+      "webhookId": "b884a9cd-6df5-4022-a1c5-936e53bd8b5d",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "OlcngQRSFsS5PGjV",
+          "name": "Gmail account"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "If",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If": {
+      "main": [
+        [
+          {
+            "node": "Create an event",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send a message1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create an event": {
+      "main": [
+        [
+          {
+            "node": "Send a message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "staticData": null,
+  "meta": {
+    "templateCredsSetupCompleted": true
+  },
+  "nodeGroups": [],
+  "pinData": {},
+  "versionId": "4d9dcc50-0a3b-4ad8-b11f-227beef0223e",
+  "activeVersionId": "4d9dcc50-0a3b-4ad8-b11f-227beef0223e",
+  "versionCounter": 28,
+  "triggerCount": 1,
+  "sourceWorkflowId": null,
+  "tags": []
+}
