@@ -1,0 +1,244 @@
+{
+  "updatedAt": "2026-12-15T08:49:47.561Z",
+  "createdAt": "2026-12-15T08:29:43.916Z",
+  "id": "noSoQ2DqxRQbR1J1",
+  "name": "05b - SnapLedger Approvals & Sync",
+  "description": null,
+  "active": true,
+  "isArchived": false,
+  "nodes": [
+    {
+      "parameters": {
+        "path": "snapledger-expenses",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        0
+      ],
+      "id": "936a28bf-ef74-4dbc-9d59-67c5a94e588a",
+      "name": "Webhook",
+      "webhookId": "fde54ec7-a45b-43e3-8d99-9db08048d686"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT * FROM n8n_expenses ORDER BY created_at DESC LIMIT 50;",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.9,
+      "position": [
+        224,
+        0
+      ],
+      "id": "6a87ab02-369d-4fa5-842d-b04fa20f0b8b",
+      "name": "Execute a SQL query",
+      "alwaysOutputData": true,
+      "credentials": {
+        "postgres": {
+          "id": "REPLACE_WITH_YOUR_CREDENTIAL_ID",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "respondWith": "allIncomingItems",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        448,
+        0
+      ],
+      "id": "80e6154c-f4b0-44d9-a4e6-6ac04a15bdea",
+      "name": "Respond to Webhook"
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "snapledger-decision",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        -16,
+        208
+      ],
+      "id": "17f2320d-67a4-4b04-865c-5b80f3fd386d",
+      "name": "Webhook Decision",
+      "webhookId": "b31b15d4-c2f5-4f99-a699-0caf12a3cfb5"
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $('Webhook Decision').item.json.body.employeeEmail }}",
+        "subject": "=Expense {{ $('Webhook Decision').item.json.body.decision.toUpperCase() }} [{{ $('Webhook Decision').item.json.body.expenseCode }}] - {{ $('Webhook Decision').item.json.body.merchant }}",
+        "emailType": "text",
+        "message": "=Hi {{ $('Webhook Decision').item.json.body.employeeName }},  Your expense claim has been {{ $('Webhook Decision').item.json.body.decision }}: - Code: {{ $('Webhook Decision').item.json.body.expenseCode }} - Merchant: {{ $('Webhook Decision').item.json.body.merchant }} - Total: {{ $('Webhook Decision').item.json.body.currency }} {{ $('Webhook Decision').item.json.body.total }} - Reviewer Note: {{ $('Webhook Decision').item.json.body.reviewerNote }}  — SnapLedger Finance Automation",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        432,
+        208
+      ],
+      "id": "7a705810-f52b-4967-a968-93001f1461cb",
+      "name": "Send a message",
+      "webhookId": "c93ccf13-6cfc-4b4c-be9b-6c387000714d",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "REPLACE_WITH_YOUR_CREDENTIAL_ID",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://exp.host/--/api/v2/push/send",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"to\": \"{{ $('Webhook Decision').item.json.body.expoPushToken }}\",\n  \"sound\": \"default\",\n  \"title\": \"SnapLedger: Expense {{ $('Webhook Decision').item.json.body.decision }}\",\n  \"body\": \"{{ $('Webhook Decision').item.json.body.merchant }} ({{ $('Webhook Decision').item.json.body.expenseCode }}) - {{ $('Webhook Decision').item.json.body.reviewerNote }}\"\n}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        656,
+        208
+      ],
+      "id": "da179bc6-02a9-40fc-99b0-7412e9e93b55",
+      "name": "HTTP Request",
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{ \"ok\": true, \"synced\": true }",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        880,
+        208
+      ],
+      "id": "8721db37-827d-450e-9590-c407fa9c53fc",
+      "name": "Respond to Webhook1"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "UPDATE n8n_expenses\nSET status = '{{ $json.body.decision }}',\n    reviewer_note = '{{ ($json.body.reviewerNote || \"\").replace(/'/g, \"''\") }}',\n    updated_at = NOW()\nWHERE expense_code = '{{ $json.body.expenseCode }}'\nRETURNING *;",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.9,
+      "position": [
+        208,
+        208
+      ],
+      "id": "9b69d8ce-79cb-44e2-bc9a-37494850b664",
+      "name": "Execute a SQL query1",
+      "alwaysOutputData": true,
+      "credentials": {
+        "postgres": {
+          "id": "REPLACE_WITH_YOUR_CREDENTIAL_ID",
+          "name": "Postgres account"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Execute a SQL query",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Execute a SQL query": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook Decision": {
+      "main": [
+        [
+          {
+            "node": "Execute a SQL query1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send a message": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Execute a SQL query1": {
+      "main": [
+        [
+          {
+            "node": "Send a message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "staticData": null,
+  "meta": {
+    "templateCredsSetupCompleted": true
+  },
+  "nodeGroups": [],
+  "versionId": "3a5a5883-e59c-44a8-97c2-94694ececbf0",
+  "sourceWorkflowId": null,
+  "tags": [],
+  "versionMetadata": {
+    "name": "Version 3a5a5883",
+    "description": ""
+  }
+}

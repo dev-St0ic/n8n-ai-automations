@@ -92,13 +92,35 @@ Split into **3 modular workflows** (preventing monolith canvas sprawl) backed by
 
 ---
 
-## Upcoming Portfolio Workflows
+## Project 5: SnapLedger Mobile AI Receipt OCR & Expense Approval Engine (`workflows/05a-snapledger-receipt-ocr.json`, `05b-snapledger-approvals-sync.json`)
+
+![SnapLedger Mobile Receipt OCR Workflow](screenshots/05a-snapledger-receipt-ocr.jpg)
+
+### The Business Problem
+Field teams, agencies, and SMEs waste hours collecting crumpled paper receipts, typing VAT totals into spreadsheets, catching restricted or duplicate expenses, and chasing manager sign-offs over chat.
+
+### How It Works (Connected Live to [SnapLedger Mobile](https://github.com/dev-St0ic/snapledger-mobile) — React Native + Expo)
+Split into **2 modular mobile-API workflows** backed by PostgreSQL (`n8n_expenses`):
+
+1. **Workflow `05a` — Mobile Receipt OCR, Policy Engine & Async Auto-Approval (`POST /webhook/snapledger-scan`):**
+   - **Base64-to-Binary Pipeline (`Convert to File`):** Converts compressed mobile JPEG uploads from the React Native camera into binary attachments for multimodal OCR.
+   - **Multimodal Vision Extraction (`Google Gemini — Analyze an image`):** Extracts merchant, category, date, currency, 12% VAT breakdown (`subtotal`, `vat`, `total`), itemized line items, and policy flags (e.g., alcohol/restricted items) into strict JSON.
+   - **Deterministic Policy Engine (`Code` Node):** Enforces configurable spend caps (`₱5,000` default), builds a receipt fingerprint hash, assigns `EXP-XXXX` codes, and routes claims to `approved` vs. `pending_approval`.
+   - **PostgreSQL Persistence + Non-Blocking Auto-Approval Email (`Insert rows` → `Respond to Webhook` → `If` → `Gmail`):** Persists the expense, responds immediately to the mobile app, and asynchronously emails auto-approved receipts in the background.
+
+2. **Workflow `05b` — Mobile Ledger Sync & Manager Approvals (`GET /webhook/snapledger-expenses` + `POST /webhook/snapledger-decision`):**
+   - **Live Mobile Sync:** Serves the latest 50 persisted PostgreSQL rows directly to the React Native ledger with CORS enabled for web and mobile clients.
+   - **Manager Decision Pipeline:** Updates `status` and `reviewer_note` in PostgreSQL, sends a branded **Gmail** approval/decline notice to the employee, and triggers an **Expo Push Notification** (`https://exp.host/--/api/v2/push/send`) with fault-tolerant `Continue on Error` handling.
+
+---
+
+## Portfolio Workflows Index
 - [x] **01 — AI Lead Enrichment, Scoring & Instant Follow-Up Engine** (`workflows/01-ai-lead-qualification.json`)
 - [x] **02 — Automated Invoice / Receipt Extraction & Accounting Reconciliation** (`workflows/02-invoice-reconciliation.json`)
 - [x] **03 — Autonomous Multi-Tool Support Agent + ResolveOps Integration** (`workflows/03-autonomous-support-agent.json`)
-- [x] **04 — AI Omnichannel Booking Concierge & 24h Reminder System** (`workflows/04a-ai-booking-concierge.json`, `workflows/04b-automated-24h-reminders.json`)
-- [ ] **05 — Meeting Transcript → CRM Update & Action-Item Automator**
-- [ ] **06 — Automated Competitor / Job / Market Monitor + Weekly Digest**
+- [x] **04 — AI Omnichannel Booking Concierge, 24h Reminders & FrontDesk AI Bridge** (`workflows/04a`, `04b`, `04c`)
+- [x] **05 — SnapLedger Mobile AI Receipt OCR & Expense Approval Engine** (`workflows/05a-snapledger-receipt-ocr.json`, `05b-snapledger-approvals-sync.json`)
+- [ ] **06 — Meeting Transcript → CRM Update & Action-Item Automator**
 
 ---
 

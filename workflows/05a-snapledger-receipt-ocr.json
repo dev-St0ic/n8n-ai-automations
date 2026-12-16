@@ -1,0 +1,487 @@
+{
+  "updatedAt": "2026-12-16T02:31:06.245Z",
+  "createdAt": "2026-12-15T08:07:05.465Z",
+  "id": "X4zByBeXGvIdLpPB",
+  "name": "05a - SnapLedger Receipt OCR",
+  "description": null,
+  "active": true,
+  "isArchived": false,
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "snapledger-scan",
+        "responseMode": "responseNode",
+        "options": {
+          "allowedOrigins": "*"
+        }
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        0
+      ],
+      "id": "524b3f3b-45d5-4e8d-bd3a-1a474ef09592",
+      "name": "Webhook",
+      "webhookId": "180ea218-f752-47e7-9e31-811a255e9fa5"
+    },
+    {
+      "parameters": {
+        "operation": "toBinary",
+        "sourceProperty": "=body.imageBase64",
+        "options": {
+          "fileName": "receipt.jpg",
+          "mimeType": "image/jpeg"
+        }
+      },
+      "type": "n8n-nodes-base.convertToFile",
+      "typeVersion": 1.2,
+      "position": [
+        224,
+        0
+      ],
+      "id": "c9bf505f-0742-41e8-a017-4606cfbf7c22",
+      "name": "Convert to File"
+    },
+    {
+      "parameters": {
+        "resource": "image",
+        "operation": "analyze",
+        "modelId": {
+          "__rl": true,
+          "value": "models/gemini-3.5-flash-lite",
+          "mode": "list",
+          "cachedResultName": "Gemini 3.5 Flash Lite"
+        },
+        "text": "=You are a strict receipt OCR & expense policy auditor. Analyze this receipt image and return ONLY raw JSON (no markdown, no backticks) with this exact shape:\n{\n  \"merchant\": \"string\",\n  \"category\": \"Meals & Client Dining | Transport & Grab | Office & Supplies | Software & Cloud | Travel & Lodging | Hardware & Field\",\n  \"expenseDate\": \"YYYY-MM-DD\",\n  \"currency\": \"PHP or USD\",\n  \"subtotal\": 0.00,\n  \"vat\": 0.00,\n  \"total\": 0.00,\n  \"aiConfidence\": 0.95,\n  \"policyFlag\": \"null OR short reason if alcohol, tobacco, personal/non-business item, or unreadable total\",\n  \"aiNotes\": \"1 short audit sentence\",\n  \"lineItems\": [{\"description\": \"string\", \"quantity\": 1, \"amount\": 0.00}]\n}\nIf subtotal or VAT is not printed, calculate 12% VAT for PHP receipts (subtotal = total / 1.12, vat = total - subtotal). Use today's date if missing.",
+        "inputType": "binary",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        448,
+        0
+      ],
+      "id": "61e30e08-dbd4-4015-8b6c-b4b551e2cf66",
+      "name": "Analyze an image",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "REPLACE_WITH_YOUR_CREDENTIAL_ID",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const webhookBody = $('Webhook').item.json.body || {};\nconst rawText =\n  $json.content?.parts?.[0]?.text ||\n  $json.text ||\n  $json.output ||\n  JSON.stringify($json);\n\nconst cleaned = String(rawText)\n  .replace(/```json/gi, '')\n  .replace(/```/g, '')\n  .trim();\n\nlet parsed = {};\ntry {\n  parsed = JSON.parse(cleaned);\n} catch {\n  const match = cleaned.match(/\\{[\\s\\S]*\\}/);\n  parsed = match ? JSON.parse(match[0]) : {};\n}\n\nconst total = Number(parsed.total) || 0;\nconst vat = Number(parsed.vat) || 0;\nconst subtotal = Number(parsed.subtotal) || Math.max(0, Number((total - vat).toFixed(2)));\nconst limit = Number(webhookBody.autoApproveLimit) || 5000;\nconst currency = parsed.currency === 'USD' ? 'USD' : (webhookBody.currency || 'PHP');\n\nlet policyFlag = parsed.policyFlag && parsed.policyFlag !== 'null' ? String(parsed.policyFlag) : null;\nif (!policyFlag && total > limit) {\n  policyFlag = `Exceeds ${currency === 'USD' ? '$' : '₱'}${limit.toLocaleString()} auto-approve limit`;\n}\n\nconst status = policyFlag ? 'pending_approval' : 'approved';\nconst expenseCode = `EXP-${Math.floor(1000 + Math.random() * 9000)}`;\nconst merchant = String(parsed.merchant || 'Unreadable Receipt');\nconst expenseDate = String(parsed.expenseDate || new Date().toISOString().slice(0, 10)).slice(0, 10);\nconst receiptHash = `${merchant.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 20)}_${expenseDate}_${total.toFixed(2)}`;\n\nreturn {\n  json: {\n    expense_code: expenseCode,\n    merchant,\n    category: parsed.category || 'Office & Supplies',\n    expense_date: expenseDate,\n    currency,\n    subtotal,\n    vat,\n    total,\n    status,\n    employee_name: webhookBody.employeeName || 'Jerald Reyes',\n    employee_email: webhookBody.employeeEmail || 'jerald@snapledger.demo',\n    expo_push_token: webhookBody.expoPushToken || null,\n    receipt_hash: receiptHash,\n    ai_confidence: Number(parsed.aiConfidence) || 0.92,\n    policy_flag: policyFlag,\n    ai_notes: parsed.aiNotes || 'Parsed via n8n + Gemini Vision.',\n    line_items: JSON.stringify(Array.isArray(parsed.lineItems) ? parsed.lineItems : []),\n  },\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        672,
+        0
+      ],
+      "id": "2579e2af-5bed-4210-bbb5-5cc6824ce370",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "schema": {
+          "__rl": true,
+          "mode": "list",
+          "value": "public"
+        },
+        "table": {
+          "__rl": true,
+          "value": "n8n_expenses",
+          "mode": "list",
+          "cachedResultName": "n8n_expenses"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [
+            "id"
+          ],
+          "schema": [
+            {
+              "id": "id",
+              "displayName": "id",
+              "required": false,
+              "defaultMatch": true,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "expense_code",
+              "displayName": "expense_code",
+              "required": true,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "merchant",
+              "displayName": "merchant",
+              "required": true,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "category",
+              "displayName": "category",
+              "required": true,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "expense_date",
+              "displayName": "expense_date",
+              "required": true,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "currency",
+              "displayName": "currency",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "subtotal",
+              "displayName": "subtotal",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "vat",
+              "displayName": "vat",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "total",
+              "displayName": "total",
+              "required": true,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "employee_name",
+              "displayName": "employee_name",
+              "required": true,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "employee_email",
+              "displayName": "employee_email",
+              "required": true,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "expo_push_token",
+              "displayName": "expo_push_token",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "receipt_hash",
+              "displayName": "receipt_hash",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "ai_confidence",
+              "displayName": "ai_confidence",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "policy_flag",
+              "displayName": "policy_flag",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "ai_notes",
+              "displayName": "ai_notes",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "reviewer_note",
+              "displayName": "reviewer_note",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "line_items",
+              "displayName": "line_items",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "object",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "created_at",
+              "displayName": "created_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "updated_at",
+              "displayName": "updated_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.9,
+      "position": [
+        896,
+        0
+      ],
+      "id": "71bbb6d6-5400-449d-8e81-f9f72f46c557",
+      "name": "Insert rows in a table",
+      "credentials": {
+        "postgres": {
+          "id": "REPLACE_WITH_YOUR_CREDENTIAL_ID",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1120,
+        0
+      ],
+      "id": "d86ee114-4ca6-4374-8cde-eedc5ff0802c",
+      "name": "Respond to Webhook"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "982138c8-b4f1-473e-a5f1-f907f9539ff9",
+              "leftValue": "={{ $('Code in JavaScript').item.json.status }}",
+              "rightValue": "approved",
+              "operator": {
+                "type": "string",
+                "operation": "equals",
+                "name": "filter.operator.equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        1344,
+        0
+      ],
+      "id": "a17acf6c-e7fe-4dd3-aa32-cfc99c9c2908",
+      "name": "If"
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $('Code in JavaScript').item.json.employee_email }}",
+        "subject": "=Expense Auto-Approved [{{ $('Code in JavaScript').item.json.expense_code }}] - {{ $('Code in JavaScript').item.json.merchant }}",
+        "emailType": "text",
+        "message": "=Hi {{ $('Code in JavaScript').item.json.employee_name }},  Your expense was automatically approved under the company spend cap: - Code: {{ $('Code in JavaScript').item.json.expense_code }} - Merchant: {{ $('Code in JavaScript').item.json.merchant }} - Date: {{ $('Code in JavaScript').item.json.expense_date }} - Total: {{ $('Code in JavaScript').item.json.currency }} {{ $('Code in JavaScript').item.json.total }}  — SnapLedger Finance Automation",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1568,
+        -96
+      ],
+      "id": "9ddd37d4-0af8-429d-a628-14851c9bd518",
+      "name": "Send a message",
+      "webhookId": "4ebd1563-568c-4c33-a006-d4eb2d9c0ce4",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "REPLACE_WITH_YOUR_CREDENTIAL_ID",
+          "name": "Gmail account"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Convert to File",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Convert to File": {
+      "main": [
+        [
+          {
+            "node": "Analyze an image",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Analyze an image": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "Insert rows in a table",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Insert rows in a table": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Respond to Webhook": {
+      "main": [
+        [
+          {
+            "node": "If",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If": {
+      "main": [
+        [
+          {
+            "node": "Send a message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "staticData": null,
+  "meta": {
+    "templateCredsSetupCompleted": true
+  },
+  "nodeGroups": [],
+  "versionId": "b4003dcd-6add-48bc-9c35-5381015bab8d",
+  "sourceWorkflowId": null,
+  "tags": [],
+  "versionMetadata": {
+    "name": "Version b4003dcd",
+    "description": ""
+  }
+}
