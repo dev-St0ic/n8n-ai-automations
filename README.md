@@ -114,13 +114,31 @@ Split into **2 modular mobile-API workflows** backed by PostgreSQL (`n8n_expense
 
 ---
 
+## Project 6: Scheduled Multi-Format Facebook Page Auto-Poster — Text, Photos & Reels (`workflows/06-scheduled-facebook-auto-poster.json`)
+
+![Scheduled Facebook Page Auto-Poster](screenshots/06-scheduled-facebook-auto-poster.png)
+
+### The Business Problem
+Creators, agencies, and technical founders struggle to maintain consistent daily publishing across Facebook Feed posts, visual carousels/photos, and vertical Reels without paying for expensive SaaS schedulers or spending an hour every evening writing captions and uploading videos manually.
+
+### How It Works (Zero-Cost Multi-Format Publishing Engine)
+1. **Daily Schedule & Queue Pull (`Schedule Trigger` → `Google Sheets: Get row(s)`):** Fires daily at 7:00 PM (`Asia/Manila`) and reads the next single row in `Social Content Queue` where `Status = Ready` (`Return only first matching row: ON` so one post publishes per run and empty queues exit cleanly without errors).
+2. **Structured AI Copywriting (`Google Gemini 3.5 Flash Lite` + `Parse Post Payload` Code Node):** Generates a punchy hook, mobile-friendly body copy, CTA question, and hashtags in strict JSON, while automatically parsing raw Google Drive file IDs out of any pasted Drive URL (`MediaFileId`).
+3. **3-Branch Format Router (`Switch` on `PostType`):**
+   - **`text` → `Publish Text Post` (`Facebook Graph API` — `POST /me/feed`):** Publishes AI-written text posts directly to the Page feed.
+   - **`photo` → `Download Photo` (`Google Drive`) → `Publish Photo` (`POST /me/photos`):** Downloads the binary image from Google Drive and publishes it with the AI-generated caption.
+   - **`reel` → `Init Reel Upload` → `Upload Reel Binary` → `Publish Reel` (Meta 3-Step Reels API — `POST /me/video_reels`):** Initializes a Reels upload session, transfers the vertical `.mp4` directly from Google Drive to Meta's `rupload.facebook.com` via hosted `file_url` with encrypted Header Auth, and publishes the Reel with caption (`video_state=PUBLISHED`).
+4. **Closed-Loop Sheet Sync (`Google Sheets: Update row`):** All 3 branches converge into a single update node that matches on `ID` and writes back `Status = Posted`, `Caption`, `PostID`, and `PostedAt` for 100% idempotency.
+
+---
+
 ## Portfolio Workflows Index
 - [x] **01 — AI Lead Enrichment, Scoring & Instant Follow-Up Engine** (`workflows/01-ai-lead-qualification.json`)
 - [x] **02 — Automated Invoice / Receipt Extraction & Accounting Reconciliation** (`workflows/02-invoice-reconciliation.json`)
 - [x] **03 — Autonomous Multi-Tool Support Agent + ResolveOps Integration** (`workflows/03-autonomous-support-agent.json`)
 - [x] **04 — AI Omnichannel Booking Concierge, 24h Reminders & FrontDesk AI Bridge** (`workflows/04a`, `04b`, `04c`)
 - [x] **05 — SnapLedger Mobile AI Receipt OCR & Expense Approval Engine** (`workflows/05a-snapledger-receipt-ocr.json`, `05b-snapledger-approvals-sync.json`)
-- [ ] **06 — Meeting Transcript → CRM Update & Action-Item Automator**
+- [x] **06 — Scheduled Multi-Format Facebook Page Auto-Poster (Text, Photos & Reels)** (`workflows/06-scheduled-facebook-auto-poster.json`)
 
 ---
 
