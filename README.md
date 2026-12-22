@@ -121,14 +121,15 @@ Split into **2 modular mobile-API workflows** backed by PostgreSQL (`n8n_expense
 ### The Business Problem
 Creators, agencies, and technical founders struggle to maintain consistent daily publishing across Facebook Feed posts, visual carousels/photos, and vertical Reels without paying for expensive SaaS schedulers or spending an hour every evening writing captions and uploading videos manually.
 
-### How It Works (Zero-Cost Multi-Format Publishing Engine)
-1. **Daily Schedule & Queue Pull (`Schedule Trigger` → `Google Sheets: Get row(s)`):** Fires daily at 7:00 PM (`Asia/Manila`) and reads the next single row in `Social Content Queue` where `Status = Ready` (`Return only first matching row: ON` so one post publishes per run and empty queues exit cleanly without errors).
-2. **Structured AI Copywriting (`Google Gemini 3.5 Flash Lite` + `Parse Post Payload` Code Node):** Generates a punchy hook, mobile-friendly body copy, CTA question, and hashtags in strict JSON, while automatically parsing raw Google Drive file IDs out of any pasted Drive URL (`MediaFileId`).
-3. **3-Branch Format Router (`Switch` on `PostType`):**
+### How It Works (Zero-Typing, Zero-Cost Multi-Format Publishing Engine)
+1. **Daily Schedule & Drive Queue Scanner (`Schedule Trigger` → `Find Next Media` with `Always Output Data`):** Fires daily at 7:00 PM (`Asia/Manila`) and scans a dedicated Google Drive drop folder (`Facebook Photos & Reels`) for the next unposted `.mp4` video or `.png`/`.jpg` photo—zero manual spreadsheet entry required.
+2. **Smart Content Brief & 14-Pillar Auto-Topic Fallback (`Build Content Brief` Code Node):** Auto-detects `reel` (`.mp4`/`.mov`) vs. `photo` (`.png`/`.jpg`) from the file's MIME type and extracts topic hints from descriptive filenames; when the folder is empty, rotates across 14 engineering content pillars so the Page automatically publishes fresh daily `text` posts and never misses a day.
+3. **Structured AI Copywriting (`Google Gemini 3.5 Flash Lite` + `Parse Post Payload` Code Node):** Generates a punchy hook, mobile-friendly body copy, CTA question, and hashtags in strict JSON (with `Retry On Fail` enabled for API resilience).
+4. **3-Branch Format Router (`Switch` on `PostType`):**
    - **`text` → `Publish Text Post` (`Facebook Graph API` — `POST /me/feed`):** Publishes AI-written text posts directly to the Page feed.
    - **`photo` → `Download Photo` (`Google Drive`) → `Publish Photo` (`POST /me/photos`):** Downloads the binary image from Google Drive and publishes it with the AI-generated caption.
    - **`reel` → `Init Reel Upload` → `Upload Reel Binary` → `Publish Reel` (Meta 3-Step Reels API — `POST /me/video_reels`):** Initializes a Reels upload session, transfers the vertical `.mp4` directly from Google Drive to Meta's `rupload.facebook.com` via hosted `file_url` with encrypted Header Auth, and publishes the Reel with caption (`video_state=PUBLISHED`).
-4. **Closed-Loop Sheet Sync (`Google Sheets: Update row`):** All 3 branches converge into a single update node that matches on `ID` and writes back `Status = Posted`, `Caption`, `PostID`, and `PostedAt` for 100% idempotency.
+5. **Closed-Loop Audit Log & Drive Archiving (`Log Post to Sheet` → `Has Media?` → `Archive to Posted`):** Appends every published post (`ID`, `Topic`, `PostType`, `Status`, `Caption`, `PostID`, `PostedAt`, `MediaFileId`) to Google Sheets for audit history, then automatically moves posted media files into a `Posted/` subfolder in Google Drive for 100% deduplication.
 
 ---
 

@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-22T08:29:38.745Z",
+  "updatedAt": "2026-12-22T08:55:51.192Z",
   "createdAt": "2026-12-17T06:51:35.633Z",
   "id": "06-scheduled-facebook-auto-poster",
   "name": "06 - Scheduled Facebook Page Auto-Poster (Text, Photo & Reels)",
@@ -28,49 +28,6 @@
     },
     {
       "parameters": {
-        "documentId": {
-          "__rl": true,
-          "value": "YOUR_GOOGLE_SHEET_ID",
-          "mode": "list",
-          "cachedResultName": "Social Content Queue",
-          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit"
-        },
-        "sheetName": {
-          "__rl": true,
-          "value": "gid=0",
-          "mode": "list",
-          "cachedResultName": "Sheet1",
-          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit#gid=0"
-        },
-        "filtersUI": {
-          "values": [
-            {
-              "lookupColumn": "Status",
-              "lookupValue": "Ready"
-            }
-          ]
-        },
-        "options": {
-          "returnFirstMatch": true
-        }
-      },
-      "type": "n8n-nodes-base.googleSheets",
-      "typeVersion": 4.7,
-      "position": [
-        256,
-        0
-      ],
-      "id": "05cd0498-d438-4f08-91b6-69ad8e4d7e5c",
-      "name": "Get row(s) in sheet",
-      "credentials": {
-        "googleSheetsOAuth2Api": {
-          "id": "YOUR_GOOGLESHEETSOAUTH2API_CREDENTIAL_ID",
-          "name": "Google Sheets account"
-        }
-      }
-    },
-    {
-      "parameters": {
         "modelId": {
           "__rl": true,
           "value": "models/gemini-3.5-flash-lite",
@@ -90,7 +47,7 @@
       "type": "@n8n/n8n-nodes-langchain.googleGemini",
       "typeVersion": 1.2,
       "position": [
-        448,
+        720,
         0
       ],
       "id": "ce77578d-8bac-4855-9869-3c0ef2f97a7d",
@@ -106,12 +63,12 @@
     },
     {
       "parameters": {
-        "jsCode": "const row = $('Get row(s) in sheet').first().json;\nconst inp = $input.first().json;\nconst raw = inp.content?.parts?.[0]?.text ?? inp.text ?? inp;\n\nlet parsed = {};\nif (raw && typeof raw === 'object') {\n  parsed = raw;\n} else {\n  const str = String(raw || '{}');\n  const start = str.indexOf('{');\n  const end = str.lastIndexOf('}');\n  const slice = start !== -1 && end !== -1 ? str.slice(start, end + 1) : '{}';\n  try {\n    parsed = JSON.parse(slice);\n  } catch {\n    parsed = { caption: str.replace(/^```(?:json)?\\s*/i, '').replace(/\\s*```$/i, '').trim(), imagePrompt: '' };\n  }\n}\n\nconst rawMedia = String(row.MediaFileId || '').trim();\nconst driveMatch = rawMedia.match(/\\/d\\/([a-zA-Z0-9_-]+)/) || rawMedia.match(/[?&]id=([a-zA-Z0-9_-]+)/);\nconst mediaFileId = driveMatch ? driveMatch[1] : rawMedia;\n\nreturn [{\n  json: {\n    row_number: row.row_number,\n    ID: row.ID,\n    Topic: row.Topic,\n    PostType: (row.PostType || 'text').toLowerCase().trim(),\n    mediaFileId,\n    caption: parsed.caption || '',\n    imagePrompt: parsed.imagePrompt || '',\n    postedAt: new Date().toISOString(),\n  }\n}];"
+        "jsCode": "const row = $('Build Content Brief').first().json;\nconst inp = $input.first().json;\nconst raw = inp.content?.parts?.[0]?.text ?? inp.text ?? inp;\n\nlet parsed = {};\nif (raw && typeof raw === 'object') {\n  parsed = raw;\n} else {\n  const str = String(raw || '{}');\n  const start = str.indexOf('{');\n  const end = str.lastIndexOf('}');\n  const slice = start !== -1 && end !== -1 ? str.slice(start, end + 1) : '{}';\n  try {\n    parsed = JSON.parse(slice);\n  } catch {\n    parsed = { caption: str.replace(/^```(?:json)?\\s*/i, '').replace(/\\s*```$/i, '').trim(), imagePrompt: '' };\n  }\n}\n\nconst rawMedia = String(row.MediaFileId || '').trim();\nconst driveMatch = rawMedia.match(/\\/d\\/([a-zA-Z0-9_-]+)/) || rawMedia.match(/[?&]id=([a-zA-Z0-9_-]+)/);\nconst mediaFileId = driveMatch ? driveMatch[1] : rawMedia;\n\nreturn [{\n  json: {\n    row_number: row.row_number,\n    ID: row.ID,\n    Topic: row.Topic,\n    PostType: (row.PostType || 'text').toLowerCase().trim(),\n    hasMedia: row.hasMedia,\n    mediaFileId: row.mediaFileId || '',\n    caption: parsed.caption || '',\n    imagePrompt: parsed.imagePrompt || '',\n    postedAt: new Date().toISOString(),\n    \n  }\n}];"
       },
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        752,
+        1040,
         0
       ],
       "id": "0c1b97c3-0b41-48cf-9c18-cdd1cde2df64",
@@ -199,7 +156,7 @@
       "type": "n8n-nodes-base.switch",
       "typeVersion": 3.5,
       "position": [
-        912,
+        1232,
         -16
       ],
       "id": "204d203c-430e-4646-8c46-59f068996f59",
@@ -225,8 +182,8 @@
       "type": "n8n-nodes-base.facebookGraphApi",
       "typeVersion": 1.1,
       "position": [
-        1136,
-        208
+        1520,
+        224
       ],
       "id": "3ba796d6-21fd-4e67-acb3-203437fde876",
       "name": "Init Reel Upload",
@@ -257,8 +214,8 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.5,
       "position": [
-        1328,
-        208
+        1728,
+        224
       ],
       "id": "67fec359-3600-497b-a161-9c3d50e2a77a",
       "name": "Upload Reel Binary",
@@ -301,8 +258,8 @@
       "type": "n8n-nodes-base.facebookGraphApi",
       "typeVersion": 1.1,
       "position": [
-        1520,
-        208
+        1936,
+        224
       ],
       "id": "14132177-95e4-41e0-89d7-06c464da126e",
       "name": "Publish Reel",
@@ -315,7 +272,143 @@
     },
     {
       "parameters": {
-        "operation": "update",
+        "httpRequestMethod": "POST",
+        "graphApiVersion": "v25.0",
+        "node": "me",
+        "edge": "feed",
+        "options": {
+          "queryParameters": {
+            "parameter": [
+              {
+                "name": "message",
+                "value": "={{ $json.caption }}"
+              }
+            ]
+          }
+        }
+      },
+      "type": "n8n-nodes-base.facebookGraphApi",
+      "typeVersion": 1.1,
+      "position": [
+        1680,
+        -160
+      ],
+      "id": "2ac737d1-db1f-4289-bb32-8e19e6b0ad38",
+      "name": "Publish Text Post",
+      "credentials": {
+        "facebookGraphApi": {
+          "id": "YOUR_FACEBOOKGRAPHAPI_CREDENTIAL_ID",
+          "name": "Facebook Graph account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "download",
+        "fileId": {
+          "__rl": true,
+          "value": "={{ $('Parse Post Payload').first().json.mediaFileId }}",
+          "mode": "id"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        1584,
+        16
+      ],
+      "id": "eee7fbab-a299-4ee8-adb5-f90667b43bcd",
+      "name": "Download Photo",
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "YOUR_GOOGLEDRIVEOAUTH2API_CREDENTIAL_ID",
+          "name": "Google Drive account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "httpRequestMethod": "POST",
+        "graphApiVersion": "v25.0",
+        "node": "me",
+        "edge": "photos",
+        "sendBinaryData": true,
+        "binaryPropertyName": "data",
+        "options": {
+          "queryParameters": {
+            "parameter": [
+              {
+                "name": "caption",
+                "value": "={{ $('Parse Post Payload').first().json.caption }}"
+              }
+            ]
+          }
+        }
+      },
+      "type": "n8n-nodes-base.facebookGraphApi",
+      "typeVersion": 1.1,
+      "position": [
+        1824,
+        16
+      ],
+      "id": "3c34dccb-1293-407a-afcb-e7b082c67806",
+      "name": "Publish Photo",
+      "credentials": {
+        "facebookGraphApi": {
+          "id": "YOUR_FACEBOOKGRAPHAPI_CREDENTIAL_ID",
+          "name": "Facebook Graph account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "fileFolder",
+        "limit": 1,
+        "filter": {
+          "folderId": {
+            "__rl": true,
+            "value": "YOUR_DRIVE_QUEUE_FOLDER_ID",
+            "mode": "list",
+            "cachedResultName": "Facebook Photos & Reels",
+            "cachedResultUrl": "https://drive.google.com/drive/folders/YOUR_DRIVE_QUEUE_FOLDER_ID"
+          },
+          "whatToSearch": "files"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        272,
+        0
+      ],
+      "id": "3104db77-049e-42d2-ad1e-b8bf52f573c0",
+      "name": "Find Next Media",
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "YOUR_GOOGLEDRIVEOAUTH2API_CREDENTIAL_ID",
+          "name": "Google Drive account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const file = $input.first().json || {};\nconst hasMedia = Boolean(file.id);\n\nconst pillars = [\n  { topic: 'Why most n8n workflows break in production (and 3 error-handling fixes)', angle: 'Practical reliability tip for automation engineers' },\n  { topic: 'Building zero-cost AI agents with Gemini Flash-Lite and PostgreSQL', angle: 'Build-in-public architecture breakdown' },\n  { topic: 'JSON Structured Outputs vs brittle regex in LLM pipelines', angle: 'Quick developer tip with real-world payoff' },\n  { topic: 'How to prevent duplicate records in n8n using PostgreSQL UPSERT', angle: 'Database-first automation lesson' },\n  { topic: 'Turning crumpled paper receipts into structured accounting data with Vision AI', angle: 'Practical SME automation case study' },\n  { topic: 'Why Human-in-the-Loop approvals beat full autonomy for client-facing AI', angle: 'Engineering mindset for production AI' },\n  { topic: 'Connecting Voice AI receptionists to live Google Calendar and CRM webhooks', angle: 'Modern SaaS integration pattern' },\n  { topic: 'Designing clean mobile & web UIs for AI tools without generic AI slop', angle: 'Full-stack builder craft' },\n  { topic: 'How to secure webhooks and OAuth tokens in self-hosted n8n stacks', angle: 'Security checklist for solo builders' },\n  { topic: 'Hybrid RAG with pgvector vs keyword search for accurate support bots', angle: 'Practical search engineering tip' },\n  { topic: 'Shipping faster with Docker Compose: local Postgres, n8n, and Cloudflare Tunnels', angle: 'DevOps workflow for solo founders' },\n  { topic: 'Automating 24-hour appointment reminders with idempotent database flags', angle: 'Simple automation that saves real revenue' },\n  { topic: 'How Filipino developers can stand out globally by shipping live AI systems', angle: 'Career & builder motivation' },\n  { topic: 'Batching 7 days of social content in 10 minutes with Drive + n8n + Meta API', angle: 'Meta build-in-public behind the scenes' },\n];\n\nlet PostType = 'text';\nlet Topic = '';\nlet Angle = '';\n\nif (hasMedia) {\n  const mime = String(file.mimeType || '').toLowerCase();\n  const name = String(file.name || '');\n  const isVideo = mime.startsWith('video/') || /\\.(mp4|mov|webm)$/i.test(name);\n  PostType = isVideo ? 'reel' : 'photo';\n\n  const cleanName = name\n    .replace(/\\.[^.]+$/, '')\n    .replace(/[_-]+/g, ' ')\n    .trim();\n\n  const isGenericName = /^(gemini|veo|img|vid|image|video|download|pxl|dsc|screen)/i.test(cleanName);\n  if (!isGenericName && cleanName.length > 4) {\n    Topic = cleanName;\n    Angle = 'Punchy visual builder showcase matching this media';\n  } else {\n    const dayIndex = Math.floor(Date.now() / 86400000) % pillars.length;\n    Topic = pillars[dayIndex].topic;\n    Angle = pillars[dayIndex].angle;\n  }\n} else {\n  const dayIndex = Math.floor(Date.now() / 86400000) % pillars.length;\n  Topic = pillars[dayIndex].topic;\n  Angle = pillars[dayIndex].angle;\n}\n\nreturn [{\n  json: {\n    ID: `AUTO-${Date.now()}`,\n    Topic,\n    PostType,\n    Angle,\n    hasMedia,\n    mediaFileId: hasMedia ? file.id : '',\n    fileName: hasMedia ? (file.name || '') : '',\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        496,
+        0
+      ],
+      "id": "45726e98-2539-42e0-96cb-28cbed2f4422",
+      "name": "Build Content Brief"
+    },
+    {
+      "parameters": {
+        "operation": "append",
         "documentId": {
           "__rl": true,
           "value": "YOUR_GOOGLE_SHEET_ID",
@@ -337,7 +430,11 @@
             "Status": "Posted",
             "Caption": "={{ $('Parse Post Payload').first().json.caption }}",
             "PostID": "={{ $json.post_id || $json.id }}",
-            "PostedAt": "={{ $('Parse Post Payload').first().json.postedAt }}"
+            "PostedAt": "={{ $('Parse Post Payload').first().json.postedAt }}",
+            "Topic": "={{ $('Parse Post Payload').first().json.Topic }}",
+            "PostType": "={{ $('Parse Post Payload').first().json.PostType }}",
+            "Angle": "={{ $('Build Content Brief').first().json.Angle }}",
+            "MediaFileId": "={{ $('Parse Post Payload').first().json.mediaFileId }}"
           },
           "matchingColumns": [
             "ID"
@@ -361,7 +458,7 @@
               "display": true,
               "type": "string",
               "canBeUsedToMatch": true,
-              "removed": true
+              "removed": false
             },
             {
               "id": "PostType",
@@ -371,7 +468,7 @@
               "display": true,
               "type": "string",
               "canBeUsedToMatch": true,
-              "removed": true
+              "removed": false
             },
             {
               "id": "Angle",
@@ -381,7 +478,7 @@
               "display": true,
               "type": "string",
               "canBeUsedToMatch": true,
-              "removed": true
+              "removed": false
             },
             {
               "id": "Status",
@@ -424,15 +521,14 @@
               "removed": false
             },
             {
-              "id": "row_number",
-              "displayName": "row_number",
+              "id": "MediaFileId",
+              "displayName": "MediaFileId",
               "required": false,
               "defaultMatch": false,
               "display": true,
-              "type": "number",
+              "type": "string",
               "canBeUsedToMatch": true,
-              "readOnly": true,
-              "removed": true
+              "removed": false
             }
           ],
           "attemptToConvertTypes": false,
@@ -443,11 +539,11 @@
       "type": "n8n-nodes-base.googleSheets",
       "typeVersion": 4.7,
       "position": [
-        1696,
-        32
+        2128,
+        0
       ],
       "id": "679c15d9-d2d5-41ae-ad81-a02abc9bb358",
-      "name": "Update row in sheet",
+      "name": "Log Post to Sheet",
       "credentials": {
         "googleSheetsOAuth2Api": {
           "id": "YOUR_GOOGLESHEETSOAUTH2API_CREDENTIAL_ID",
@@ -457,92 +553,72 @@
     },
     {
       "parameters": {
-        "httpRequestMethod": "POST",
-        "graphApiVersion": "v25.0",
-        "node": "me",
-        "edge": "feed",
-        "options": {
-          "queryParameters": {
-            "parameter": [
-              {
-                "name": "message",
-                "value": "={{ $json.caption }}"
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "d5c1f20f-ade3-481d-a798-f67363ab251e",
+              "leftValue": "={{ $('Parse Post Payload').first().json.hasMedia}}        ",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
               }
-            ]
-          }
-        }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
       },
-      "type": "n8n-nodes-base.facebookGraphApi",
-      "typeVersion": 1.1,
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
       "position": [
-        1328,
-        -112
+        2320,
+        0
       ],
-      "id": "2ac737d1-db1f-4289-bb32-8e19e6b0ad38",
-      "name": "Publish Text Post",
-      "credentials": {
-        "facebookGraphApi": {
-          "id": "YOUR_FACEBOOKGRAPHAPI_CREDENTIAL_ID",
-          "name": "Facebook Graph account 2"
-        }
-      }
+      "id": "35298991-cc1f-4501-ae9e-35475a78c934",
+      "name": "Has Media?"
     },
     {
       "parameters": {
-        "operation": "download",
+        "operation": "move",
         "fileId": {
           "__rl": true,
           "value": "={{ $('Parse Post Payload').first().json.mediaFileId }}",
           "mode": "id"
         },
-        "options": {}
+        "driveId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "My Drive"
+        },
+        "folderId": {
+          "__rl": true,
+          "value": "YOUR_DRIVE_POSTED_FOLDER_ID",
+          "mode": "list",
+          "cachedResultName": "Posted",
+          "cachedResultUrl": "https://drive.google.com/drive/folders/YOUR_DRIVE_POSTED_FOLDER_ID"
+        }
       },
       "type": "n8n-nodes-base.googleDrive",
       "typeVersion": 3,
       "position": [
-        1136,
-        32
+        2560,
+        -16
       ],
-      "id": "eee7fbab-a299-4ee8-adb5-f90667b43bcd",
-      "name": "Download Photo",
+      "id": "f220b2ea-1cad-4f5d-9889-5a2f24e57426",
+      "name": "Archive to Posted",
       "credentials": {
         "googleDriveOAuth2Api": {
           "id": "YOUR_GOOGLEDRIVEOAUTH2API_CREDENTIAL_ID",
           "name": "Google Drive account"
-        }
-      }
-    },
-    {
-      "parameters": {
-        "httpRequestMethod": "POST",
-        "graphApiVersion": "v25.0",
-        "node": "me",
-        "edge": "photos",
-        "sendBinaryData": true,
-        "binaryPropertyName": "data",
-        "options": {
-          "queryParameters": {
-            "parameter": [
-              {
-                "name": "caption",
-                "value": "={{ $('Parse Post Payload').first().json.caption }}"
-              }
-            ]
-          }
-        }
-      },
-      "type": "n8n-nodes-base.facebookGraphApi",
-      "typeVersion": 1.1,
-      "position": [
-        1328,
-        32
-      ],
-      "id": "3c34dccb-1293-407a-afcb-e7b082c67806",
-      "name": "Publish Photo",
-      "credentials": {
-        "facebookGraphApi": {
-          "id": "YOUR_FACEBOOKGRAPHAPI_CREDENTIAL_ID",
-          "name": "Facebook Graph account 2"
         }
       }
     }
@@ -552,18 +628,7 @@
       "main": [
         [
           {
-            "node": "Get row(s) in sheet",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Get row(s) in sheet": {
-      "main": [
-        [
-          {
-            "node": "Message a model",
+            "node": "Find Next Media",
             "type": "main",
             "index": 0
           }
@@ -643,7 +708,7 @@
       "main": [
         [
           {
-            "node": "Update row in sheet",
+            "node": "Log Post to Sheet",
             "type": "main",
             "index": 0
           }
@@ -654,7 +719,7 @@
       "main": [
         [
           {
-            "node": "Update row in sheet",
+            "node": "Log Post to Sheet",
             "type": "main",
             "index": 0
           }
@@ -676,7 +741,51 @@
       "main": [
         [
           {
-            "node": "Update row in sheet",
+            "node": "Log Post to Sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find Next Media": {
+      "main": [
+        [
+          {
+            "node": "Build Content Brief",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Content Brief": {
+      "main": [
+        [
+          {
+            "node": "Message a model",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log Post to Sheet": {
+      "main": [
+        [
+          {
+            "node": "Has Media?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Media?": {
+      "main": [
+        [
+          {
+            "node": "Archive to Posted",
             "type": "main",
             "index": 0
           }
@@ -693,8 +802,8 @@
     "templateCredsSetupCompleted": true
   },
   "nodeGroups": [],
-  "versionId": "517f5cb5-db81-4b6a-9cda-fedb2d112d04",
-  "versionCounter": 223,
+  "versionId": "31d7f3e3-e518-4cc9-be11-52c0da005768",
+  "versionCounter": 285,
   "triggerCount": 0,
   "sourceWorkflowId": null,
   "tags": [],
