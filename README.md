@@ -133,6 +133,29 @@ Creators, agencies, and technical founders struggle to maintain consistent daily
 
 ---
 
+## Project 7: HubSpot CRM Revenue-Ops Pipeline + Global Error Monitor & DLQ (`workflows/07a-hubspot-crm-revops.json`, `07b-global-error-monitor-dlq.json`)
+
+![HubSpot CRM Revenue-Ops Pipeline](screenshots/07a-hubspot-crm-revops.png)
+
+![Global Error Monitor & Dead-Letter Queue](screenshots/07b-global-error-monitor-dlq.png)
+
+### The Business Problem
+Growing B2B companies lose inbound pipeline when leads sit unqualified in form inboxes, sales reps manually copy contacts/companies/deals into HubSpot CRM, and silent workflow errors drop leads without alerting engineering.
+
+### How It Works (Production CRM Sync + Dead-Letter Queue Reliability Pattern)
+Split into **2 linked workflows** backed by PostgreSQL (`sql/02_create_crm_and_dlq_tables.sql`):
+
+1. **Workflow `07a` — HubSpot CRM Revenue-Ops Pipeline (11 Nodes):**
+   - **Lead Intake & Fail-Safe Enrichment (`Form Trigger` → `HTTP Request` with `Retry On Fail` + `Continue` → `Clean Website Text`):** Captures prospect contact, company, website, budget, and inquiry; scrapes homepage copy safely so blocked/unreachable sites never break CRM sync.
+   - **Structured ICP Scoring (`Google Gemini 3.5 Flash Lite` + `Parse Lead & Score`):** Evaluates fit (`1–10`) into `Hot` (`8–10`), `Warm` (`5–7`), or `Cold` (`1–4`) tiers with strict JSON output (`industry`, `companySummary`, `painPoints`, `discoveryQuestions`, `emailSubject`, `emailBody`).
+   - **Live HubSpot CRM Sync (`Upsert HubSpot Contact` → `Create HubSpot Company` → `Hot or Warm Lead?` → `Create HubSpot Deal`):** Connects via modern **HubSpot Service Key** authentication to upsert contacts idempotently, create company records with AI-enriched descriptions, and automatically open pipeline deals (`appointmentscheduled`) only for qualified `Hot`/`Warm` (`icpScore >= 5`) leads.
+   - **Human-in-the-Loop Outreach & PostgreSQL Audit (`Create Sales Draft` → `Log Lead to Postgres`):** Drafts personalized first-touch Gmail follow-ups for human review and upserts every lead (`ON CONFLICT (email)`) into `n8n_crm_leads` along with `hubspot_contact_id` and `hubspot_deal_id`.
+
+2. **Workflow `07b` — Global Error Monitor & Dead-Letter Queue (3 Nodes, Wired via `Error Workflow`):**
+   - **`Error Trigger` → `Log Failure to DLQ` → `Send Ops Error Alert`:** Automatically catches any unhandled failure in `07a` (or any attached production workflow), records `execution_id`, `workflow_name`, `failed_node`, `error_message`, and `execution_url` into PostgreSQL (`n8n_dead_letter_queue`, status `open`), and sends an immediate Gmail incident alert to engineering so zero leads are ever silently lost.
+
+---
+
 ## Portfolio Workflows Index
 - [x] **01 — AI Lead Enrichment, Scoring & Instant Follow-Up Engine** (`workflows/01-ai-lead-qualification.json`)
 - [x] **02 — Automated Invoice / Receipt Extraction & Accounting Reconciliation** (`workflows/02-invoice-reconciliation.json`)
@@ -140,6 +163,7 @@ Creators, agencies, and technical founders struggle to maintain consistent daily
 - [x] **04 — AI Omnichannel Booking Concierge, 24h Reminders & FrontDesk AI Bridge** (`workflows/04a`, `04b`, `04c`)
 - [x] **05 — SnapLedger Mobile AI Receipt OCR & Expense Approval Engine** (`workflows/05a-snapledger-receipt-ocr.json`, `05b-snapledger-approvals-sync.json`)
 - [x] **06 — Scheduled Multi-Format Facebook Page Auto-Poster (Text, Photos & Reels)** (`workflows/06-scheduled-facebook-auto-poster.json`)
+- [x] **07 — HubSpot CRM Revenue-Ops Pipeline + Global Error Monitor & DLQ** (`workflows/07a-hubspot-crm-revops.json`, `07b-global-error-monitor-dlq.json`)
 
 ---
 

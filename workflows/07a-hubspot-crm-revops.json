@@ -1,0 +1,606 @@
+{
+  "name": "07a - HubSpot CRM Revenue-Ops Pipeline",
+  "nodes": [
+    {
+      "parameters": {
+        "formTitle": "B2B Lead Qualification & HubSpot Sync",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Full Name",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Work Email",
+              "fieldType": "email",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Company Name",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Website"
+            },
+            {
+              "fieldLabel": "Estimated Budget (USD)",
+              "fieldType": "number",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Project Inquiry",
+              "requiredField": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.7,
+      "position": [
+        0,
+        -16
+      ],
+      "id": "ffb750e0-f2bc-4b60-b227-a3a4c3e0f42a",
+      "name": "B2B Lead Qualification & HubSpot Sync",
+      "webhookId": "YOUR_WEBHOOK_ID"
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.Website ? ($json.Website.startsWith('http') ? $json.Website : 'https://' + $json.Website) : 'https://example.com' }}",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "text"
+            }
+          },
+          "timeout": 8000
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        224,
+        -16
+      ],
+      "id": "8069b010-1cb4-4716-b3e1-d836f35f03f3",
+      "name": "Fetch Company Website",
+      "retryOnFail": true,
+      "maxTries": 2,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "value": "models/gemini-3.5-flash-lite",
+          "mode": "list",
+          "cachedResultName": "Gemini 3.5 Flash Lite"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "=You are a B2B Revenue Operations analyst qualifying an inbound software & AI automation lead.\n\nLead details:\n- Name: {{ $json.fullName }}\n- Email: {{ $json.email }}\n- Company: {{ $json.companyName }}\n- Website: {{ $json.website }}\n- Estimated Budget (USD): ${{ $json.budget }}\n- Inquiry: {{ $json.inquiry }}\n- Website Excerpt: {{ $json.websiteContext }}\n\nScoring rubric:\n- 8 to 10 = Hot (clear business pain, real company, budget >= $2,000)\n- 5 to 7 = Warm (legitimate interest, smaller budget or early stage)\n- 1 to 4 = Cold (vague, student/spam, or tiny budget)\n\nReturn ONLY valid raw JSON (no markdown fences):\n{\n  \"icpScore\": 8,\n  \"tier\": \"Hot\",\n  \"industry\": \"B2B SaaS\",\n  \"companySummary\": \"2 crisp sentences summarizing what the company does\",\n  \"painPoints\": [\"pain 1\", \"pain 2\"],\n  \"discoveryQuestions\": [\"question 1\", \"question 2\", \"question 3\"],\n  \"emailSubject\": \"Short personalized subject line\",\n  \"emailBody\": \"Concise 4-line first-touch follow-up email (no clichés)\"\n}"
+            }
+          ]
+        },
+        "jsonOutput": true,
+        "builtInTools": {},
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        672,
+        -16
+      ],
+      "id": "8f2b40bd-e4b2-4752-ba44-fd3fc1e60995",
+      "name": "Qualify Lead (Gemini)",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "googlePalmApi": {
+          "id": "YOUR_GEMINI_CREDENTIAL_ID",
+          "name": "Google Gemini API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const lead = $('Clean Website Text').first().json;\nconst inp = $input.first().json;\nconst raw = inp.content?.parts?.[0]?.text ?? inp.text ?? inp;\n\nlet ai = {};\nif (raw && typeof raw === 'object') {\n  ai = raw;\n} else {\n  const str = String(raw || '{}');\n  const start = str.indexOf('{');\n  const end = str.lastIndexOf('}');\n  ai = JSON.parse(start !== -1 && end !== -1 ? str.slice(start, end + 1) : '{}');\n}\n\nconst domain = (lead.website || '').replace(/^https?:\\/\\//i, '').replace(/^www\\./i, '').split('/')[0] || '';\nconst score = Number(ai.icpScore || 5);\nconst tier = ai.tier || (score >= 8 ? 'Hot' : score >= 5 ? 'Warm' : 'Cold');\n\nreturn [{\n  json: {\n    ...lead,\n    domain,\n    icpScore: score,\n    tier,\n    industry: ai.industry || 'Technology',\n    companySummary: ai.companySummary || '',\n    painPoints: Array.isArray(ai.painPoints) ? ai.painPoints.join('; ') : String(ai.painPoints || ''),\n    discoveryQuestions: Array.isArray(ai.discoveryQuestions) ? ai.discoveryQuestions.join(' | ') : String(ai.discoveryQuestions || ''),\n    emailSubject: ai.emailSubject || `Quick idea for ${lead.companyName}`,\n    emailBody: ai.emailBody || '',\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1024,
+        -16
+      ],
+      "id": "b32ff3ca-24e6-4660-b9b8-47cf4532c38f",
+      "name": "Parse Lead & Score"
+    },
+    {
+      "parameters": {
+        "authentication": "appToken",
+        "resource": "company",
+        "name": "={{ $('Parse Lead & Score').first().json.companyName }}",
+        "additionalFields": {
+          "companyDomainName": "={{ $('Parse Lead & Score').first().json.domain }}",
+          "description": "={{ $('Parse Lead & Score').first().json.companySummary }}"
+        }
+      },
+      "type": "n8n-nodes-base.hubspot",
+      "typeVersion": 2.3,
+      "position": [
+        1472,
+        -16
+      ],
+      "id": "352f7072-4813-49ac-ba8e-d625539f383a",
+      "name": "Create HubSpot Company",
+      "credentials": {
+        "hubspotAppToken": {
+          "id": "YOUR_HUBSPOT_CREDENTIAL_ID",
+          "name": "HubSpot Service Key"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "8366c76f-0e7e-4675-a718-11fec46e9a7f",
+              "leftValue": "={{ $('Parse Lead & Score').first().json.icpScore }}",
+              "rightValue": 5,
+              "operator": {
+                "type": "number",
+                "operation": "gte"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        1696,
+        -16
+      ],
+      "id": "d04aa972-b0fd-4cbd-9b2c-3188f0f918b5",
+      "name": "Hot or Warm Lead?"
+    },
+    {
+      "parameters": {
+        "authentication": "appToken",
+        "resource": "deal",
+        "stage": "appointmentscheduled",
+        "additionalFields": {
+          "amount": "={{ $('Parse Lead & Score').first().json.budget }}",
+          "associatedCompany": "={{ $('Upsert HubSpot Contact').first().json.vid || $('Upsert HubSpot Contact').first().json.id }}",
+          "dealName": "={{ $('Parse Lead & Score').first().json.companyName }} — AI Automation ({{ $('Parse Lead & Score').first().json.tier }})"
+        }
+      },
+      "type": "n8n-nodes-base.hubspot",
+      "typeVersion": 2.3,
+      "position": [
+        1920,
+        -96
+      ],
+      "id": "fe7696da-3ee1-438f-860c-3b8649103b32",
+      "name": "Create HubSpot Deal",
+      "credentials": {
+        "hubspotAppToken": {
+          "id": "YOUR_HUBSPOT_CREDENTIAL_ID",
+          "name": "HubSpot Service Key"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "authentication": "appToken",
+        "email": "={{ $json.email }}",
+        "additionalFields": {
+          "companyName": "={{ $json.companyName }}",
+          "firstName": "={{ $json.firstName }}",
+          "lastName": "={{ $json.lastName }}",
+          "websiteUrl": "={{ $json.website }}"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.hubspot",
+      "typeVersion": 2.3,
+      "position": [
+        1248,
+        -16
+      ],
+      "id": "123b7ebe-8181-4d93-9ecd-abe1b9d2b1fa",
+      "name": "Upsert HubSpot Contact",
+      "credentials": {
+        "hubspotAppToken": {
+          "id": "YOUR_HUBSPOT_CREDENTIAL_ID",
+          "name": "HubSpot Service Key"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "draft",
+        "subject": "={{ $('Parse Lead & Score').first().json.emailSubject }}",
+        "message": "={{ $('Parse Lead & Score').first().json.emailBody }}",
+        "options": {
+          "sendTo": "={{ $('Parse Lead & Score').first().json.email }}"
+        }
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        2144,
+        -96
+      ],
+      "id": "c85df7cc-c486-4bdf-80c2-7e465089cd56",
+      "name": "Create Sales Draft",
+      "webhookId": "YOUR_WEBHOOK_ID",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "YOUR_GMAIL_CREDENTIAL_ID",
+          "name": "Gmail OAuth2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "upsert",
+        "schema": {
+          "__rl": true,
+          "mode": "list",
+          "value": "public"
+        },
+        "table": {
+          "__rl": true,
+          "value": "n8n_crm_leads",
+          "mode": "list",
+          "cachedResultName": "n8n_crm_leads"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "email": "={{ $('Parse Lead & Score').first().json.email }}",
+            "full_name": "={{ $('Parse Lead & Score').first().json.fullName }}",
+            "company_name": "={{ $('Parse Lead & Score').first().json.companyName }}",
+            "website": "={{ $('Parse Lead & Score').first().json.website }}",
+            "deal_value": "={{ $('Parse Lead & Score').first().json.budget }}",
+            "lead_source": "Web Form",
+            "icp_score": "={{ $('Parse Lead & Score').first().json.icpScore }}",
+            "tier": "={{ $('Parse Lead & Score').first().json.tier }}",
+            "industry": "={{ $('Parse Lead & Score').first().json.industry }}",
+            "ai_summary": "={{ $('Parse Lead & Score').first().json.companySummary }}",
+            "hubspot_contact_id": "={{ String($('Upsert HubSpot Contact').first().json.vid || $('Upsert HubSpot Contact').first().json.id || '') }}",
+            "hubspot_deal_id": "={{ $('Parse Lead & Score').first().json.icpScore >= 5 ? String($('Create HubSpot Deal').first().json.dealId || $('Create HubSpot Deal').first().json.id || '') : '' }}"
+          },
+          "matchingColumns": [
+            "email"
+          ],
+          "schema": [
+            {
+              "id": "id",
+              "displayName": "id",
+              "required": false,
+              "defaultMatch": true,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "email",
+              "displayName": "email",
+              "required": true,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "full_name",
+              "displayName": "full_name",
+              "required": true,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false,
+              "removed": false
+            },
+            {
+              "id": "company_name",
+              "displayName": "company_name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false,
+              "removed": false
+            },
+            {
+              "id": "website",
+              "displayName": "website",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false,
+              "removed": false
+            },
+            {
+              "id": "deal_value",
+              "displayName": "deal_value",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": false,
+              "removed": false
+            },
+            {
+              "id": "lead_source",
+              "displayName": "lead_source",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false,
+              "removed": false
+            },
+            {
+              "id": "icp_score",
+              "displayName": "icp_score",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": false,
+              "removed": false
+            },
+            {
+              "id": "tier",
+              "displayName": "tier",
+              "required": true,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false,
+              "removed": false
+            },
+            {
+              "id": "industry",
+              "displayName": "industry",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false,
+              "removed": false
+            },
+            {
+              "id": "ai_summary",
+              "displayName": "ai_summary",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false,
+              "removed": false
+            },
+            {
+              "id": "hubspot_contact_id",
+              "displayName": "hubspot_contact_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false,
+              "removed": false
+            },
+            {
+              "id": "hubspot_deal_id",
+              "displayName": "hubspot_deal_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false,
+              "removed": false
+            },
+            {
+              "id": "created_at",
+              "displayName": "created_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "canBeUsedToMatch": false,
+              "removed": true
+            },
+            {
+              "id": "updated_at",
+              "displayName": "updated_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "canBeUsedToMatch": false,
+              "removed": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.9,
+      "position": [
+        2368,
+        -16
+      ],
+      "id": "cdcc6a17-12ce-47ef-930b-3d742bbf014c",
+      "name": "Log Lead to Postgres",
+      "credentials": {
+        "postgres": {
+          "id": "YOUR_POSTGRES_CREDENTIAL_ID",
+          "name": "PostgreSQL"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const form = $('B2B Lead Qualification & HubSpot Sync').first().json\nconst rawHtml = String($input.first().json.data || $input.first().json.body || '');\n\nconst cleanText = rawHtml\n  .replace(/<script[\\s\\S]*?<\\/script>/gi, ' ')\n  .replace(/<style[\\s\\S]*?<\\/style>/gi, ' ')\n  .replace(/<[^>]+>/g, ' ')\n  .replace(/\\s+/g, ' ')\n  .trim()\n  .slice(0, 2500);\n\nconst fullName = String(form['Full Name'] || '').trim();\nconst parts = fullName.split(/\\s+/);\n\nreturn [{\n  json: {\n    fullName,\n    firstName: parts[0] || fullName,\n    lastName: parts.slice(1).join(' ') || '',\n    email: String(form['Work Email'] || '').trim().toLowerCase(),\n    companyName: String(form['Company Name'] || '').trim(),\n    website: String(form['Website'] || '').trim(),\n    budget: Number(form['Estimated Budget (USD)'] || 0),\n    inquiry: String(form['Project Inquiry'] || '').trim(),\n    websiteContext: cleanText || 'Website unavailable — rely on form inquiry.',\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        -16
+      ],
+      "id": "9f161edc-9ca7-41b1-873d-b11751071b59",
+      "name": "Clean Website Text"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "B2B Lead Qualification & HubSpot Sync": {
+      "main": [
+        [
+          {
+            "node": "Fetch Company Website",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Company Website": {
+      "main": [
+        [
+          {
+            "node": "Clean Website Text",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Qualify Lead (Gemini)": {
+      "main": [
+        [
+          {
+            "node": "Parse Lead & Score",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Lead & Score": {
+      "main": [
+        [
+          {
+            "node": "Upsert HubSpot Contact",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create HubSpot Company": {
+      "main": [
+        [
+          {
+            "node": "Hot or Warm Lead?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Hot or Warm Lead?": {
+      "main": [
+        [
+          {
+            "node": "Create HubSpot Deal",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Log Lead to Postgres",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upsert HubSpot Contact": {
+      "main": [
+        [
+          {
+            "node": "Create HubSpot Company",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create HubSpot Deal": {
+      "main": [
+        [
+          {
+            "node": "Create Sales Draft",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Sales Draft": {
+      "main": [
+        [
+          {
+            "node": "Log Lead to Postgres",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Clean Website Text": {
+      "main": [
+        [
+          {
+            "node": "Qualify Lead (Gemini)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "errorWorkflow": "YOUR_07B_ERROR_WORKFLOW_ID"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}
